@@ -1,0 +1,141 @@
+<main class="main" id="main-content">
+  <div class="container">
+    <section class="intro" aria-label="Introdução">
+      <p>
+        Consulte todos os <strong>feriados nacionais</strong> e as principais
+        <strong>datas fiscais</strong> de Portugal para {{ dates.year }}.
+      </p>
+    </section>
+
+    <div class="tabs" role="tablist" aria-label="Tipo de datas">
+      <button
+        class="tab"
+        [class.active]="activeTab() === 'holidays'"
+        (click)="setTab('holidays')"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'holidays'"
+        aria-controls="panel-holidays"
+        id="tab-holidays"
+      >
+        <span class="tab-icon" aria-hidden="true">📅</span>
+        Feriados Nacionais
+        <span class="tab-count">{{ dates.holidays.length }}</span>
+      </button>
+      <button
+        class="tab"
+        [class.active]="activeTab() === 'fiscal'"
+        (click)="setTab('fiscal')"
+        role="tab"
+        [attr.aria-selected]="activeTab() === 'fiscal'"
+        aria-controls="panel-fiscal"
+        id="tab-fiscal"
+      >
+        <span class="tab-icon" aria-hidden="true">💼</span>
+        Datas Fiscais
+        <span class="tab-count">{{ dates.fiscalDates.length }}</span>
+      </button>
+    </div>
+
+    <!-- Holidays Panel -->
+    <div
+      id="panel-holidays"
+      role="tabpanel"
+      aria-labelledby="tab-holidays"
+      [class.hidden]="activeTab() !== 'holidays'"
+    >
+      <div class="panel-header">
+        <h2>Feriados Nacionais {{ dates.year }}</h2>
+        <p>Datas oficiais aprovadas pelo Governo Português</p>
+      </div>
+
+      @for (group of holidayGroups(); track group.monthIndex) {
+        <section class="month-group" [attr.aria-label]="group.month">
+          <h3 class="month-label">{{ group.month }}</h3>
+          <ul class="date-list">
+            @for (entry of group.entries; track entry.date.getTime()) {
+              <li
+                class="date-card"
+                [class.past]="dates.isPast(entry.date)"
+                [class.today]="dates.isToday(entry.date)"
+                [class.next-up]="dates.isNext(entry.date)"
+              >
+                <div class="date-badge">
+                  <span class="day">{{ entry.date.getDate() }}</span>
+                  <span class="weekday">{{ dates.formatDayOfWeek(entry.date) }}</span>
+                </div>
+                <div class="date-info">
+                  <strong class="date-title">{{ entry.title }}</strong>
+                  <span class="date-desc">{{ entry.description }}</span>
+                </div>
+                @if (dates.isToday(entry.date)) {
+                  <span class="badge badge--today">Hoje</span>
+                } @else if (dates.isNext(entry.date) && !dates.isPast(entry.date)) {
+                  <span class="badge badge--next">
+                    @if (dates.daysUntil(entry.date) === 1) {
+                      Amanhã
+                    } @else {
+                      em {{ dates.daysUntil(entry.date) }}d
+                    }
+                  </span>
+                } @else if (dates.isPast(entry.date)) {
+                  <span class="badge badge--past">Passou</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+
+    <!-- Fiscal Panel -->
+    <div
+      id="panel-fiscal"
+      role="tabpanel"
+      aria-labelledby="tab-fiscal"
+      [class.hidden]="activeTab() !== 'fiscal'"
+    >
+      <div class="panel-header">
+        <h2>Datas Fiscais {{ dates.year }}</h2>
+        <p>Prazos de entrega e pagamento de impostos em Portugal</p>
+      </div>
+
+      @for (group of fiscalGroups(); track group.monthIndex) {
+        <section class="month-group" [attr.aria-label]="group.month">
+          <h3 class="month-label">{{ group.month }}</h3>
+          <ul class="date-list">
+            @for (entry of group.entries; track entry.date.getTime()) {
+              <li
+                class="date-card date-card--fiscal"
+                [class.past]="dates.isPast(entry.date)"
+                [class.today]="dates.isToday(entry.date)"
+                [class.next-up]="dates.isNext(entry.date)"
+              >
+                <div class="date-badge date-badge--fiscal">
+                  <span class="day">{{ entry.date.getDate() }}</span>
+                  <span class="weekday">{{ dates.formatDayOfWeek(entry.date) }}</span>
+                </div>
+                <div class="date-info">
+                  <strong class="date-title">{{ entry.title }}</strong>
+                  <span class="date-desc">{{ entry.description }}</span>
+                </div>
+                @if (dates.isToday(entry.date)) {
+                  <span class="badge badge--today">Hoje</span>
+                } @else if (dates.isNext(entry.date) && !dates.isPast(entry.date)) {
+                  <span class="badge badge--next">
+                    @if (dates.daysUntil(entry.date) === 1) {
+                      Amanhã
+                    } @else {
+                      em {{ dates.daysUntil(entry.date) }}d
+                    }
+                  </span>
+                } @else if (dates.isPast(entry.date)) {
+                  <span class="badge badge--past">Passou</span>
+                }
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  </div>
+</main>

@@ -1,0 +1,651 @@
+// ── Page wrapper ────────────────────────────────────────
+.calc-page {
+  padding: 2rem 0 4rem;
+}
+
+.calc-container {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+// ── Two-column layout ────────────────────────────────────
+.calc-layout {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 1.75rem;
+  align-items: start;
+}
+
+// ── Form ─────────────────────────────────────────────────
+.calc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  position: sticky;
+  top: 5rem;
+}
+
+.form-section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 1.125rem 1.25rem;
+  box-shadow: var(--shadow);
+}
+
+.form-section-title {
+  font-size: .75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+  color: var(--color-text-muted);
+  margin-bottom: 1rem;
+}
+
+.form-field {
+  margin-bottom: .875rem;
+
+  &:last-child { margin-bottom: 0; }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--color-text);
+    margin-bottom: .35rem;
+  }
+
+  select {
+    width: 100%;
+    padding: .5rem .75rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: .875rem;
+    font-family: var(--font);
+    background: var(--color-bg);
+    color: var(--color-text);
+    cursor: pointer;
+    transition: border-color .15s;
+
+    &:focus {
+      outline: none;
+      border-color: var(--color-primary);
+    }
+  }
+}
+
+.field-hint {
+  font-size: .7rem;
+  font-weight: 400;
+  color: var(--color-text-muted);
+}
+
+.input-eur {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  transition: border-color .15s;
+  overflow: hidden;
+
+  &:focus-within { border-color: var(--color-primary); }
+
+  .input-prefix {
+    padding: .5rem .6rem;
+    font-size: .8125rem;
+    color: var(--color-text-muted);
+    background: var(--color-border);
+    flex-shrink: 0;
+    user-select: none;
+  }
+
+  input {
+    flex: 1;
+    padding: .5rem .75rem;
+    border: none;
+    background: transparent;
+    font-size: .875rem;
+    font-family: var(--font);
+    color: var(--color-text);
+
+    &:focus { outline: none; }
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button { opacity: .4; }
+  }
+}
+
+.form-derived {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: .8rem;
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  border-radius: var(--radius-sm);
+  padding: .45rem .75rem;
+  margin-top: .5rem;
+
+  strong {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+}
+
+// ── Results ──────────────────────────────────────────────
+.calc-results {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+// Summary cards 2×2
+.summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem;
+}
+
+.summary-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  box-shadow: var(--shadow);
+  border-left: 4px solid var(--color-border);
+
+  &--employment { border-left-color: var(--color-primary); }
+  &--b2b        { border-left-color: var(--color-fiscal); }
+  &--positive   { border-left-color: var(--color-next); }
+  &--negative   { border-left-color: var(--color-past); }
+}
+
+.card-label {
+  display: block;
+  font-size: .7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--color-text-muted);
+  margin-bottom: .3rem;
+}
+
+.card-value {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+  color: var(--color-text);
+}
+
+.card-sub {
+  display: block;
+  font-size: .75rem;
+  color: var(--color-text-muted);
+  margin-top: .3rem;
+}
+
+// Chart
+.chart-wrap {
+  height: 340px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: .75rem 1rem 1rem;
+}
+
+// Annual totals
+.annual-totals {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.total-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+}
+
+.total-label {
+  font-size: .875rem;
+  color: var(--color-text-muted);
+
+  small { font-size: .75rem; }
+}
+
+.total-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  flex-shrink: 0;
+
+  &--employment { color: var(--color-primary); }
+  &--b2b        { color: var(--color-fiscal); }
+}
+
+// Assumptions / notes
+.calc-notes {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: .3rem;
+
+  li {
+    font-size: .775rem;
+    color: var(--color-text-muted);
+    padding-left: 1rem;
+    position: relative;
+
+    &::before {
+      content: '·';
+      position: absolute;
+      left: .25rem;
+    }
+  }
+}
+
+// ── Toggle switch ────────────────────────────────────────
+.toggle-label {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--color-text);
+  cursor: pointer;
+  margin-bottom: .875rem;
+  user-select: none;
+}
+
+.toggle-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  background: var(--color-border);
+  border-radius: 10px;
+  flex-shrink: 0;
+  transition: background .2s;
+
+  input[type='checkbox'] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    margin: 0;
+    z-index: 1;
+  }
+
+  .toggle-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .2);
+    transition: transform .2s;
+    pointer-events: none;
+  }
+
+  &:has(input:checked) {
+    background: var(--color-primary);
+
+    .toggle-thumb {
+      transform: translateX(16px);
+    }
+  }
+}
+
+// Indented field shown when salary toggle is ON
+.form-field--indented {
+  margin-left: 1.25rem;
+  padding-left: .75rem;
+  border-left: 2px solid var(--color-primary-light);
+}
+
+// Read-only input state (SS auto-computed)
+.input-eur--readonly {
+  opacity: .65;
+  cursor: not-allowed;
+
+  input { cursor: not-allowed; }
+}
+
+// Retained profit row in annual totals
+.total-row--retained {
+  padding-top: .75rem;
+  border-top: 1px dashed var(--color-border);
+}
+
+.total-value--retained {
+  color: var(--color-text-muted);
+}
+
+// ── Nested toggle (sub-option) ───────────────────────────
+.toggle-label--sub {
+  margin-left: 1.25rem;
+  padding-left: .75rem;
+  border-left: 2px solid var(--color-primary-light);
+  margin-bottom: .625rem;
+}
+
+// ── Two-column field row ─────────────────────────────────
+.form-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .625rem;
+  margin-bottom: .875rem;
+
+  .form-field { margin-bottom: 0; }
+}
+
+// ── Meal allowance block ─────────────────────────────────
+.meal-block {
+  margin-left: 1.25rem;
+  padding-left: .75rem;
+  border-left: 2px solid var(--color-primary-light);
+  margin-bottom: .875rem;
+}
+
+.radio-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .375rem;
+  margin-bottom: .625rem;
+
+  &--stacked { grid-template-columns: 1fr; }
+}
+
+.radio-item {
+  display: flex;
+  align-items: center;
+  gap: .375rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: .75rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--color-bg);
+  transition: border-color .15s, background .15s;
+  user-select: none;
+
+  small {
+    color: var(--color-text-muted);
+    font-weight: 400;
+    margin-left: auto;
+  }
+
+  input[type='radio'] {
+    margin: 0;
+    accent-color: var(--color-primary);
+  }
+
+  &--active {
+    border-color: var(--color-primary);
+    background: color-mix(in srgb, var(--color-primary) 7%, var(--color-bg));
+  }
+}
+
+// Plain number input (no € prefix)
+.input-plain {
+  width: 100%;
+  padding: .5rem .75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: .875rem;
+  font-family: var(--font);
+  background: var(--color-bg);
+  color: var(--color-text);
+  transition: border-color .15s;
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary);
+  }
+}
+
+.input-eur--compact {
+  .input-prefix { padding: .4rem .45rem; font-size: .75rem; }
+  input { padding: .4rem .5rem; font-size: .8125rem; }
+}
+
+// ── Allowances list ──────────────────────────────────────
+.allowances {
+  margin-top: .625rem;
+  padding-top: .75rem;
+  border-top: 1px dashed var(--color-border);
+}
+
+.allowances-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: .8125rem;
+  font-weight: 500;
+  color: var(--color-text);
+  margin-bottom: .625rem;
+}
+
+.btn-link {
+  background: none;
+  border: none;
+  color: var(--color-primary);
+  font-size: .8125rem;
+  font-weight: 600;
+  font-family: var(--font);
+  cursor: pointer;
+  padding: 0;
+
+  &:hover { text-decoration: underline; }
+}
+
+.allowance-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-bottom: .5rem;
+}
+
+.preset-chip {
+  background: var(--color-bg);
+  border: 1px dashed var(--color-border);
+  border-radius: 999px;
+  padding: .25rem .6rem;
+  font-size: .7rem;
+  font-family: var(--font);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: all .15s;
+
+  &:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    border-style: solid;
+  }
+}
+
+.allowance-row {
+  display: grid;
+  grid-template-columns: 1fr 90px auto 24px;
+  gap: .375rem;
+  align-items: center;
+  margin-bottom: .375rem;
+
+  .allowance-name {
+    width: 100%;
+    padding: .4rem .55rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    font-size: .8125rem;
+    font-family: var(--font);
+    background: var(--color-bg);
+    color: var(--color-text);
+
+    &:focus { outline: none; border-color: var(--color-primary); }
+  }
+}
+
+.checkbox-mini {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  font-size: .7rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+
+  input[type='checkbox'] {
+    margin: 0;
+    accent-color: var(--color-primary);
+  }
+}
+
+.btn-remove {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 1.125rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+
+  &:hover {
+    background: color-mix(in srgb, var(--color-past) 15%, transparent);
+    color: var(--color-past);
+  }
+}
+
+// ── Info dot ─────────────────────────────────────────────
+.info-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-border);
+  color: var(--color-text-muted);
+  font-size: .6rem;
+  font-style: normal;
+  cursor: help;
+  margin-left: .25rem;
+}
+
+// ── Form-derived variants ────────────────────────────────
+.form-derived--warning {
+  background: color-mix(in srgb, #f59e0b 8%, var(--color-bg));
+  strong { color: #b45309; }
+}
+
+.form-derived--alert {
+  background: color-mix(in srgb, var(--color-past) 10%, var(--color-bg));
+  strong { color: var(--color-past); }
+}
+
+.field-warning {
+  margin-top: .45rem;
+  font-size: .72rem;
+  line-height: 1.35;
+  color: var(--color-past);
+  padding: .45rem .65rem;
+  background: color-mix(in srgb, var(--color-past) 8%, var(--color-bg));
+  border-left: 3px solid var(--color-past);
+  border-radius: var(--radius-sm);
+}
+
+// ── Sub-totals (exempt breakdown) ────────────────────────
+.total-row--sub {
+  margin-top: -.4rem;
+}
+
+.total-label--sub {
+  font-size: .775rem;
+  color: var(--color-text-muted);
+  padding-left: .75rem;
+}
+
+.total-value--exempt {
+  color: var(--color-text-muted);
+  font-size: .95rem;
+  font-weight: 600;
+}
+
+// ── Subchart (patrimony) ─────────────────────────────────
+.subchart-section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 1.125rem 1.25rem;
+  box-shadow: var(--shadow);
+}
+
+.subchart-title {
+  font-size: .85rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0 0 .25rem;
+}
+
+.subchart-hint {
+  font-size: .75rem;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+  margin: 0 0 .75rem;
+}
+
+.chart-wrap--compact {
+  height: 240px;
+  padding: .25rem .25rem .5rem;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+
+.chart-wrap--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  font-size: .8125rem;
+
+  &::after { content: '…'; opacity: .5; }
+}
+
+// ── Responsive ───────────────────────────────────────────
+@media (max-width: 800px) {
+  .calc-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .calc-form {
+    position: static;
+  }
+}
+
+@media (max-width: 480px) {
+  .summary-grid { grid-template-columns: 1fr; }
+  .chart-wrap { height: 260px; }
+  .allowance-row { grid-template-columns: 1fr 70px auto 24px; }
+  .radio-group { grid-template-columns: 1fr; }
+}

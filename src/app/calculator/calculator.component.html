@@ -1,0 +1,550 @@
+<div class="calc-page">
+  <div class="calc-container">
+    <div class="calc-layout">
+
+      <!-- ── FORM ──────────────────────────────────────────── -->
+      <aside class="calc-form" aria-label="Parâmetros da simulação">
+
+        <!-- ── Contrato de Trabalho ───────────────────────── -->
+        <section class="form-section">
+          <h3 class="form-section-title">💼 Contrato de Trabalho</h3>
+
+          <div class="form-field">
+            <label for="grossSalary">Salário bruto mensal</label>
+            <div class="input-eur">
+              <span class="input-prefix">€</span>
+              <input
+                id="grossSalary" type="number" min="0" step="100"
+                [value]="grossSalary()" (input)="updateNum(grossSalary, $event)"
+              />
+            </div>
+          </div>
+
+          <div class="form-derived">
+            <span>Custo total p/ empregador <small>(média)</small></span>
+            <strong>€{{ fmt(employment().avgMonthlyEmployerCost) }}/mês</strong>
+          </div>
+
+          <!-- 13º / 14º -->
+          <label class="toggle-label">
+            <span class="toggle-track">
+              <input
+                type="checkbox"
+                [checked]="include1314()"
+                (change)="toggleBool(include1314, $event)"
+              />
+              <span class="toggle-thumb"></span>
+            </span>
+            13.º e 14.º mês
+          </label>
+
+          @if (include1314()) {
+            <label class="toggle-label toggle-label--sub">
+              <span class="toggle-track">
+                <input
+                  type="checkbox"
+                  [checked]="duodecimos()"
+                  (change)="toggleBool(duodecimos, $event)"
+                />
+                <span class="toggle-thumb"></span>
+              </span>
+              Duodécimos <small>(1/12 mensal)</small>
+            </label>
+
+            @if (!duodecimos()) {
+              <div class="form-field-row">
+                <div class="form-field">
+                  <label for="sub13">13.º em</label>
+                  <select id="sub13" (change)="updateSelectNum(sub13Month, $event)">
+                    @for (m of monthOptions; track m.value) {
+                      <option [value]="m.value" [selected]="sub13Month() === m.value">{{ m.label }}</option>
+                    }
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="sub14">14.º em</label>
+                  <select id="sub14" (change)="updateSelectNum(sub14Month, $event)">
+                    @for (m of monthOptions; track m.value) {
+                      <option [value]="m.value" [selected]="sub14Month() === m.value">{{ m.label }}</option>
+                    }
+                  </select>
+                </div>
+              </div>
+            }
+          }
+
+          <!-- Subsídio de alimentação -->
+          <label class="toggle-label">
+            <span class="toggle-track">
+              <input
+                type="checkbox"
+                [checked]="includeMeal()"
+                (change)="toggleBool(includeMeal, $event)"
+              />
+              <span class="toggle-thumb"></span>
+            </span>
+            Subsídio de alimentação
+          </label>
+
+          @if (includeMeal()) {
+            <div class="meal-block">
+              <div class="radio-group radio-group--stacked" role="radiogroup" aria-label="Forma de pagamento">
+                <label class="radio-item" [class.radio-item--active]="mealMethod() === 'card'">
+                  <input
+                    type="radio" name="mealMethod" value="card"
+                    [checked]="mealMethod() === 'card'"
+                    (change)="setMealMethod('card')"
+                  />
+                  Cartão-refeição <small>(€10,20/dia)</small>
+                </label>
+                <label class="radio-item" [class.radio-item--active]="mealMethod() === 'cash'">
+                  <input
+                    type="radio" name="mealMethod" value="cash"
+                    [checked]="mealMethod() === 'cash'"
+                    (change)="setMealMethod('cash')"
+                  />
+                  Dinheiro <small>(€6,00/dia)</small>
+                </label>
+              </div>
+
+              <div class="form-field">
+                <label for="mealDaily">Valor/dia</label>
+                <div class="input-eur">
+                  <span class="input-prefix">€</span>
+                  <input
+                    id="mealDaily" type="number" min="0" step="0.10"
+                    [value]="mealDaily()" (input)="updateNum(mealDaily, $event)"
+                  />
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="workingDays">Dias de trabalho / mês</label>
+                <input
+                  class="input-plain"
+                  id="workingDays" type="number" min="0" max="31" step="1"
+                  [value]="workingDays()" (input)="updateNum(workingDays, $event)"
+                />
+              </div>
+            </div>
+          }
+
+          <!-- Mês de férias -->
+          <div class="form-field">
+            <label for="vacationMonth">
+              Mês de férias
+              <span class="field-hint">sem subs. alimentação</span>
+            </label>
+            <select id="vacationMonth" (change)="updateSelectNum(vacationMonth, $event)">
+              @for (m of monthOptions; track m.value) {
+                <option [value]="m.value" [selected]="vacationMonth() === m.value">{{ m.label }}</option>
+              }
+            </select>
+          </div>
+
+          <!-- Outros subsídios -->
+          <div class="allowances">
+            <div class="allowances-header">
+              <span>Outros subsídios</span>
+              <button
+                type="button" class="btn-link"
+                (click)="addAllowance()"
+              >+ Adicionar</button>
+            </div>
+
+            @if (allowances().length === 0) {
+              <div class="allowance-presets">
+                @for (p of allowancePresets; track p.name) {
+                  <button
+                    type="button"
+                    class="preset-chip"
+                    (click)="addAllowance(p)"
+                    [title]="p.exempt ? 'Isento de IRS/SS' : 'Sujeito a IRS/SS'"
+                  >+ {{ p.name }}</button>
+                }
+              </div>
+            }
+
+            @for (a of allowances(); track a.id) {
+              <div class="allowance-row">
+                <input
+                  class="allowance-name"
+                  type="text" placeholder="Nome"
+                  [value]="a.name"
+                  (input)="updateAllowanceName(a.id, $event)"
+                />
+                <div class="input-eur input-eur--compact">
+                  <span class="input-prefix">€</span>
+                  <input
+                    type="number" min="0" step="10" placeholder="0"
+                    [value]="a.monthly"
+                    (input)="updateAllowanceMonthly(a.id, $event)"
+                  />
+                </div>
+                <label class="checkbox-mini" title="Isento de IRS e SS">
+                  <input
+                    type="checkbox"
+                    [checked]="a.exempt"
+                    (change)="toggleAllowanceExempt(a.id, $event)"
+                  />
+                  <span>Isento</span>
+                </label>
+                <button
+                  type="button" class="btn-remove"
+                  (click)="removeAllowance(a.id)"
+                  aria-label="Remover"
+                >×</button>
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- ── Empresa B2B ───────────────────────────────── -->
+        <section class="form-section">
+          <h3 class="form-section-title">🏢 Empresa B2B</h3>
+
+          <div class="form-field">
+            <label for="b2bRevenue">Faturação mensal <small>(sem IVA)</small></label>
+            <div class="input-eur">
+              <span class="input-prefix">€</span>
+              <input
+                id="b2bRevenue" type="number" min="0" step="100"
+                [value]="b2bRevenue()" (input)="updateNum(b2bRevenue, $event)"
+              />
+            </div>
+          </div>
+
+          <label class="toggle-label">
+            <span class="toggle-track">
+              <input
+                type="checkbox"
+                [checked]="addIVA()"
+                (change)="toggleBool(addIVA, $event)"
+              />
+              <span class="toggle-thumb"></span>
+            </span>
+            Adicionar IVA à fatura
+            <span
+              class="info-dot"
+              title="Reverse charge aplicável a clientes B2B na UE — IVA não cobrado."
+              aria-label="Reverse charge aplicável a clientes B2B na UE — IVA não cobrado."
+            >ⓘ</span>
+          </label>
+
+          @if (addIVA()) {
+            <div class="form-derived">
+              <span>Cliente paga (c/ IVA 23%)</span>
+              <strong>€{{ fmt(b2bRevenue() * 1.23) }}/mês</strong>
+            </div>
+          } @else {
+            <div
+              class="form-derived form-derived--warning"
+              [class.form-derived--alert]="isencaoWarning()"
+            >
+              <span>Regime de isenção <small>(Art. 53.º)</small></span>
+              <strong>Até €15.000/ano</strong>
+            </div>
+            @if (isencaoWarning()) {
+              <p class="field-warning">
+                ⚠ Faturação anual (€{{ fmt(b2bRevenue() * 12) }}) ultrapassa o limite do regime de isenção.
+              </p>
+            }
+          }
+
+          <div class="form-field">
+            <label for="legalForm">Forma jurídica</label>
+            <select id="legalForm" (change)="updateSelectStr(legalForm, $event)">
+              <option value="lda" [selected]="legalForm() === 'lda'">Unipessoal Lda</option>
+              <option value="eni" [selected]="legalForm() === 'eni'">ENI</option>
+            </select>
+          </div>
+
+          <label class="toggle-label">
+            <span class="toggle-track">
+              <input type="checkbox" [checked]="payGerSalary()" (change)="togglePayGerSalary($event)" />
+              <span class="toggle-thumb"></span>
+            </span>
+            Pagar salário ao gerente
+          </label>
+
+          @if (payGerSalary()) {
+            <div class="form-field form-field--indented">
+              <label for="gerSalary">Salário bruto do gerente / mês</label>
+              <div class="input-eur">
+                <span class="input-prefix">€</span>
+                <input
+                  id="gerSalary" type="number" min="0" step="100"
+                  [value]="gerSalary()" (input)="updateNum(gerSalary, $event)"
+                />
+              </div>
+            </div>
+            <label class="toggle-label toggle-label--sub">
+              <span class="toggle-track">
+                <input
+                  type="checkbox"
+                  [checked]="include1314Ger()"
+                  (change)="toggleBool(include1314Ger, $event)"
+                />
+                <span class="toggle-thumb"></span>
+              </span>
+              Gerente recebe 13.º e 14.º
+            </label>
+
+            <label class="toggle-label toggle-label--sub">
+              <span class="toggle-track">
+                <input
+                  type="checkbox"
+                  [checked]="gerIncludeMeal()"
+                  (change)="toggleBool(gerIncludeMeal, $event)"
+                />
+                <span class="toggle-thumb"></span>
+              </span>
+              Subsídio de alimentação ao gerente
+            </label>
+
+            @if (gerIncludeMeal()) {
+              <div class="meal-block">
+                <div class="radio-group radio-group--stacked" role="radiogroup" aria-label="Forma de pagamento (gerente)">
+                  <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'card'">
+                    <input
+                      type="radio" name="gerMealMethod" value="card"
+                      [checked]="gerMealMethod() === 'card'"
+                      (change)="setGerMealMethod('card')"
+                    />
+                    Cartão-refeição <small>(€10,20/dia)</small>
+                  </label>
+                  <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'cash'">
+                    <input
+                      type="radio" name="gerMealMethod" value="cash"
+                      [checked]="gerMealMethod() === 'cash'"
+                      (change)="setGerMealMethod('cash')"
+                    />
+                    Dinheiro <small>(€6,00/dia)</small>
+                  </label>
+                </div>
+                <div class="form-field">
+                  <label for="gerMealDaily">Valor/dia</label>
+                  <div class="input-eur">
+                    <span class="input-prefix">€</span>
+                    <input
+                      id="gerMealDaily" type="number" min="0" step="0.10"
+                      [value]="gerMealDaily()" (input)="updateNum(gerMealDaily, $event)"
+                    />
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label for="gerWorkingDays">Dias de trabalho / mês</label>
+                  <input
+                    class="input-plain"
+                    id="gerWorkingDays" type="number" min="0" max="31" step="1"
+                    [value]="gerWorkingDays()" (input)="updateNum(gerWorkingDays, $event)"
+                  />
+                </div>
+              </div>
+            }
+          }
+
+          <label class="toggle-label">
+            <span class="toggle-track">
+              <input type="checkbox" [checked]="distributeDividends()" (change)="toggleDistributeDividends($event)" />
+              <span class="toggle-thumb"></span>
+            </span>
+            Distribuir lucros como dividendos
+          </label>
+
+          <div class="form-field">
+            <label for="ssField">
+              SS gerente / mês
+              @if (payGerSalary()) {
+                <span class="field-hint">SS empregador (23,75%) — automático</span>
+              } @else {
+                <span class="field-hint">mín. ~€172</span>
+              }
+            </label>
+            <div class="input-eur" [class.input-eur--readonly]="payGerSalary()">
+              <span class="input-prefix">€</span>
+              @if (payGerSalary()) {
+                <input id="ssField" type="number" [value]="fmt(ssEmployerAuto())" readonly />
+              } @else {
+                <input
+                  id="ssField" type="number" min="0" step="10"
+                  [value]="ssMin()" (input)="updateNum(ssMin, $event)"
+                />
+              }
+            </div>
+          </div>
+        </section>
+
+        <!-- ── Custos & Configuração ─────────────────────── -->
+        <section class="form-section">
+          <h3 class="form-section-title">⚙️ Custos &amp; Configuração</h3>
+          <div class="form-field">
+            <label for="setupCost">
+              Custo de constituição
+              <span class="field-hint">Empresa na Hora</span>
+            </label>
+            <div class="input-eur">
+              <span class="input-prefix">€</span>
+              <input
+                id="setupCost" type="number" min="0" step="10"
+                [value]="setupCost()" (input)="updateNum(setupCost, $event)"
+              />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="accountingFee">Contabilidade / mês</label>
+            <div class="input-eur">
+              <span class="input-prefix">€</span>
+              <input
+                id="accountingFee" type="number" min="0" step="10"
+                [value]="accountingFee()" (input)="updateNum(accountingFee, $event)"
+              />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="otherExpenses">Outros custos / mês</label>
+            <div class="input-eur">
+              <span class="input-prefix">€</span>
+              <input
+                id="otherExpenses" type="number" min="0" step="10"
+                [value]="otherExpenses()" (input)="updateNum(otherExpenses, $event)"
+              />
+            </div>
+          </div>
+          <div class="form-field">
+            <label for="startMonth">Mês de início</label>
+            <select id="startMonth" (change)="updateSelectNum(startMonth, $event)">
+              @for (m of monthOptions; track m.value) {
+                <option [value]="m.value" [selected]="startMonth() === m.value">{{ m.label }}</option>
+              }
+            </select>
+          </div>
+        </section>
+
+      </aside>
+
+      <!-- ── RESULTS ───────────────────────────────────────── -->
+      <div class="calc-results" aria-live="polite" aria-label="Resultados">
+
+        <div class="summary-grid">
+          <div class="summary-card summary-card--employment">
+            <span class="card-label">Contrato líquido / mês <small>(média)</small></span>
+            <span class="card-value">€{{ fmt(employment().avgMonthlyNet) }}</span>
+            <span class="card-sub">emp. paga €{{ fmt(employment().avgMonthlyEmployerCost) }}/mês</span>
+          </div>
+          <div class="summary-card summary-card--b2b">
+            <span class="card-label">B2B líquido / mês</span>
+            <span class="card-value">€{{ fmt(b2b().net) }}</span>
+            <span class="card-sub">
+              @if (addIVA()) {
+                cliente paga €{{ fmt(b2bRevenue() * 1.23) }}
+              } @else {
+                fatura €{{ fmt(b2b().revenue) }} s/IVA
+              }
+            </span>
+          </div>
+          <div
+            class="summary-card"
+            [class.summary-card--positive]="monthlyDiff() > 0"
+            [class.summary-card--negative]="monthlyDiff() <= 0"
+          >
+            <span class="card-label">Diferença / mês</span>
+            <span class="card-value">{{ fmtSigned(monthlyDiff()) }}</span>
+            <span class="card-sub">a favor do {{ monthlyDiff() > 0 ? 'B2B' : 'contrato' }}</span>
+          </div>
+          <div
+            class="summary-card"
+            [class.summary-card--positive]="breakEvenMonth() !== null"
+            [class.summary-card--negative]="breakEvenMonth() === null"
+          >
+            <span class="card-label">Break-even</span>
+            @if (breakEvenMonth() !== null) {
+              <span class="card-value">Mês {{ breakEvenMonth() }}</span>
+              <span class="card-sub">após constituição</span>
+            } @else {
+              <span class="card-value">—</span>
+              <span class="card-sub">B2B não compensa</span>
+            }
+          </div>
+        </div>
+
+        @if (isBrowser) {
+          <div
+            class="chart-wrap"
+            echarts
+            [options]="chartOptions()"
+            [autoResize]="true"
+            aria-label="Gráfico de rendimento mensal: Contrato vs B2B nos próximos 12 meses"
+          ></div>
+        } @else {
+          <div class="chart-wrap chart-wrap--placeholder" aria-hidden="true"></div>
+        }
+
+        <div class="annual-totals">
+          <div class="total-row">
+            <span class="total-label">
+              Total 12 meses — Contrato
+              @if (include1314()) {
+                <small>(14 salários + subsídios)</small>
+              }
+            </span>
+            <strong class="total-value total-value--employment">€{{ fmt(annual().employment) }}</strong>
+          </div>
+          @if (annual().employmentExempt > 0) {
+            <div class="total-row total-row--sub">
+              <span class="total-label total-label--sub">↳ dos quais isentos de imposto</span>
+              <strong class="total-value total-value--exempt">€{{ fmt(annual().employmentExempt) }}</strong>
+            </div>
+          }
+          <div class="total-row">
+            <span class="total-label">Total 12 meses — B2B pessoal <small>(após setup)</small></span>
+            <strong class="total-value total-value--b2b">€{{ fmt(annual().b2bPersonal) }}</strong>
+          </div>
+          @if (!distributeDividends()) {
+            <div class="total-row total-row--retained">
+              <span class="total-label">Lucro retido na empresa / ano</span>
+              <strong class="total-value total-value--retained">€{{ fmt(annual().b2bRetained) }}</strong>
+            </div>
+          }
+        </div>
+
+        <div class="subchart-section">
+          <h4 class="subchart-title">Património acumulado ao longo do ano</h4>
+          <p class="subchart-hint">
+            Saldo consolidado ao longo do ano. Nos meses de entrega do IVA trimestral (Fev, Mai, Ago, Nov), o B2B desce porque a empresa entrega ao Estado o IVA acumulado dos 3 meses anteriores.
+            @if (!distributeDividends()) {
+              Com lucros retidos na empresa, são mostradas três linhas: <strong>Sócio</strong> (apenas salário), <strong>Empresa</strong> (lucros retidos + IVA pendente) e <strong>Empresa + Sócio</strong> (total).
+            }
+          </p>
+          @if (isBrowser) {
+            <div
+              class="chart-wrap chart-wrap--compact"
+              echarts
+              [options]="patrimonyChartOptions()"
+              [autoResize]="true"
+              aria-label="Património acumulado: Contrato vs B2B ao longo do ano"
+            ></div>
+          } @else {
+            <div class="chart-wrap chart-wrap--compact chart-wrap--placeholder" aria-hidden="true"></div>
+          }
+        </div>
+
+        <ul class="calc-notes">
+          <li>13.º e 14.º sujeitos a IRS e SS como salário regular. Duodécimos distribuem o valor por 12 meses.</li>
+          <li>Subsídio de alimentação isento até €6,00/dia (dinheiro) ou €10,20/dia (cartão) em 2026.</li>
+          <li>IVA de 23% sobre serviços. Regime de isenção (Art. 53.º) até €15.000/ano de faturação.</li>
+          <li>Sem salário: regime simplificado IRC — coeficiente 0,75 para serviços</li>
+          <li>Com salário: contabilidade organizada — salário e SS empregador dedutíveis em IRC</li>
+          <li>IRC: 17% até €25k lucro tributável · 21% acima · +~1,5% derrama municipal</li>
+          <li>IRS por escalões 2026 (estimativa)</li>
+          <li>Dividendos tributados a 28% (taxa liberatória). Englobamento não considerado.</li>
+          <li>Salário do gerente dedutível em IRC; sujeito a IRS progressivo e SS (11% + 23,75%).</li>
+          <li>SS gerente mínimo estimado: 1,5 × IAS × 21,4% ≈ €172/mês (sem salário ativo)</li>
+          <li>Dividendos amortizados mensalmente no gráfico. Distribuição real pode ser anual.</li>
+          <li>Linhas tracejadas amarelas = meses de entrega do IVA trimestral (neutro no líquido)</li>
+          <li>Valores meramente indicativos. Consulte sempre um contabilista certificado.</li>
+        </ul>
+
+      </div>
+    </div>
+  </div>
+</div>
