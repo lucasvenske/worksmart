@@ -9,6 +9,15 @@
   color: var(--color-text-muted);
   font-size: .9375rem;
 
+  h1 {
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: var(--color-text);
+    margin: 0 0 .5rem;
+    line-height: 1.2;
+  }
+
   strong {
     color: var(--color-text);
     font-weight: 600;

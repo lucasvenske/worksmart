@@ -8,27 +8,46 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { Meta, Title } from '@angular/platform-browser';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
+import { SeoService } from '../seo.service';
+import { LeadFormComponent } from '../lead-form/lead-form.component';
 
 // ── IRS 2026 progressive brackets ────────────────────────────────
+// Art. 68.º CIRS, redação do DL 212/2026, de 4/11 (efeitos a 1/1/2026)
 const IRS_BRACKETS = [
-  { limit: 7_703, rate: 0.13 },
-  { limit: 11_623, rate: 0.18 },
-  { limit: 16_472, rate: 0.23 },
-  { limit: 21_321, rate: 0.26 },
-  { limit: 27_146, rate: 0.33 },
-  { limit: 39_791, rate: 0.37 },
-  { limit: 51_997, rate: 0.435 },
-  { limit: 81_199, rate: 0.45 },
+  { limit: 8_342, rate: 0.122 },
+  { limit: 12_587, rate: 0.152 },
+  { limit: 17_838, rate: 0.207 },
+  { limit: 23_089, rate: 0.236 },
+  { limit: 29_397, rate: 0.306 },
+  { limit: 43_090, rate: 0.346 },
+  { limit: 46_566, rate: 0.431 },
+  { limit: 86_634, rate: 0.446 },
   { limit: Infinity, rate: 0.48 },
 ];
 
+const IAS = 537.13;                         // Indexante dos Apoios Sociais 2026
+const SPECIFIC_DEDUCTION = 8.54 * IAS;      // Art. 25.º CIRS (€4.587,09)
+const TAX_CREDITS = 600;                    // Deduções à coleta (estimativa)
+const EXISTENCE_MINIMUM = 12_880;           // Art. 70.º CIRS — valor de referência 2026
+const GENERAL_EXPENSES_LIMIT = 250;         // Art. 78.º-B CIRS
+
 const IVA_RATE = 0.23;
 const ISENCAO_THRESHOLD = 15_000;           // Art. 53.º CIVA 2026
-const MEAL_LIMIT_CASH = 6.0;                // €/dia isento (dinheiro)
-const MEAL_LIMIT_CARD = 10.2;               // €/dia isento (cartão)
+const MEAL_LIMIT_CASH = 6.15;               // €/dia isento (dinheiro)
+const MEAL_LIMIT_CARD = 10.46;              // €/dia isento (cartão)
+
+// Art. 87.º CIRC — PME, períodos de tributação iniciados em 2026
+const IRC_SME_LIMIT = 50_000;
+const IRC_SME_RATE = 0.15;
+const IRC_RATE = 0.19;
+const DERRAMA_RATE = 0.015;                 // Derrama municipal máxima
+
+const SS_EMPLOYEE_RATE = 0.11;
+const SS_EMPLOYER_RATE = 0.2375;
+// Gerente sem salário: contribuição total (34,75%) sobre a base mínima de 1 IAS
+const SS_MANAGER_MIN = Math.round(IAS * (SS_EMPLOYEE_RATE + SS_EMPLOYER_RATE) * 100) / 100;
 
 function progressiveTax(income: number): number {
   let tax = 0;
@@ -41,9 +60,37 @@ function progressiveTax(income: number): number {
   return tax;
 }
 
-function annualIRS(annualTaxable: number, ssAnnual: number): number {
-  const specific = Math.max(ssAnnual, 4_104);
-  return Math.max(0, progressiveTax(Math.max(0, annualTaxable - specific)) - 600);
+// Taxa adicional de solidariedade (Art. 68.º-A CIRS)
+function solidarityTax(income: number): number {
+  return (
+    Math.max(0, Math.min(income, 250_000) - 80_000) * 0.025 +
+    Math.max(0, income - 250_000) * 0.05
+  );
+}
+
+// Abatimento por mínimo de existência (Art. 70.º CIRS), um titular
+function existenceAllowance(gross: number, specific: number, flatTaxed: number): number {
+  if (gross > 2.2 * 14 * IAS || flatTaxed > 14 * IAS) return 0;
+  const { limit, rate } = IRS_BRACKETS[0];
+  const expenses = GENERAL_EXPENSES_LIMIT / rate;
+  const upper = EXISTENCE_MINIMUM - expenses / 3.6 + limit / 3.6;
+  let allowance: number;
+  if (gross <= EXISTENCE_MINIMUM) {
+    allowance = EXISTENCE_MINIMUM - specific - expenses;
+  } else if (gross <= upper) {
+    allowance = EXISTENCE_MINIMUM - 2.6 * (gross - EXISTENCE_MINIMUM) - specific - expenses;
+  } else {
+    allowance = upper - limit - 1.35 * (gross - upper) - specific;
+  }
+  return Math.min(Math.max(0, allowance), Math.max(0, gross - specific));
+}
+
+// `flatTaxed`: rendimentos tributados a taxa liberatória (ex.: dividendos não englobados)
+function annualIRS(annualTaxable: number, ssAnnual: number, flatTaxed = 0): number {
+  const specific = Math.max(ssAnnual, SPECIFIC_DEDUCTION);
+  const allowance = existenceAllowance(annualTaxable, specific, flatTaxed);
+  const income = Math.max(0, annualTaxable - specific - allowance);
+  return Math.max(0, progressiveTax(income) - TAX_CREDITS) + solidarityTax(income);
 }
 
 // ── Employment ────────────────────────────────────────────────────
@@ -130,8 +177,8 @@ function calcEmployment(
   const annualExempt = annualMealExempt + annualAllowancesExempt;
   const annualGross = annualTaxable + annualExempt;
 
-  const annualSSEmployee = annualTaxable * 0.11;
-  const annualSSEmployer = annualTaxable * 0.2375;
+  const annualSSEmployee = annualTaxable * SS_EMPLOYEE_RATE;
+  const annualSSEmployer = annualTaxable * SS_EMPLOYER_RATE;
   const annualIrs = annualIRS(annualTaxable, annualSSEmployee);
   const annualNet = annualGross - annualSSEmployee - annualIrs;
 
@@ -161,7 +208,7 @@ function calcEmployment(
       base + sub13 + sub14 + mealTaxableM + monthlyAllowancesTaxable;
     const exemptM = mealExemptM + monthlyAllowancesExempt;
     const grossM = taxable + exemptM;
-    const ssEmployeeM = taxable * 0.11;
+    const ssEmployeeM = taxable * SS_EMPLOYEE_RATE;
     const irsM =
       annualTaxable > 0 ? annualIrs * (taxable / annualTaxable) : 0;
     const netM = grossM - ssEmployeeM - irsM;
@@ -225,6 +272,10 @@ interface B2BResult {
   retainedMonthly: number;
   net: number;
   ivaMonthly: number;
+  vacationMonth: number;        // 0 = none, 1..12
+  imputedProfitNet: number;     // monthly avg under fiscal transparency
+  fiscalTransparency: boolean;  // whether the FT regime is effectively applied
+  annualTaxable: number;        // matéria coletável (for display)
 }
 
 function calcB2B(
@@ -240,14 +291,20 @@ function calcB2B(
   gerMealDaily: number,
   gerMealMethod: 'cash' | 'card',
   gerWorkingDays: number,
+  b2bVacationMonth: number,     // 0 = none, 1..12
+  fiscalTransparency: boolean,
 ): B2BResult {
-  // Annual salary cost amortised over 12 months. With 13.º/14.º, the
-  // monthly average is gross × 14/12.
+  const ftActive = fiscalTransparency && payGerSalary;
+  const vacationMonths = b2bVacationMonth >= 1 && b2bVacationMonth <= 12 ? 1 : 0;
+  const activeMonths = 12 - vacationMonths;
+  const annualRevenue = revenue * activeMonths;
+
+  // Salary still paid 12 months — vacation is unbilled, not unpaid.
   const salaryMonths = include1314Ger ? 14 : 12;
   const gerSalaryAnnual = payGerSalary ? gerSalaryGross * salaryMonths : 0;
   const gerSalaryAvgMonthly = gerSalaryAnnual / 12;
 
-  // Meal voucher for gerente (only when salary active)
+  // Meal voucher: skip the vacation month, parallel to contract logic.
   const mealOn = payGerSalary && gerIncludeMeal;
   const mealLimit = gerMealMethod === 'card' ? MEAL_LIMIT_CARD : MEAL_LIMIT_CASH;
   const gerMealMonthlyGross = mealOn ? gerWorkingDays * gerMealDaily : 0;
@@ -255,14 +312,17 @@ function calcB2B(
     ? gerWorkingDays * Math.min(gerMealDaily, mealLimit)
     : 0;
   const gerMealMonthlyTaxable = gerMealMonthlyGross - gerMealMonthlyExempt;
-  const gerMealAnnualGross = gerMealMonthlyGross * 12;
-  const gerMealAnnualTaxable = gerMealMonthlyTaxable * 12;
+  const mealActiveMonths = activeMonths;
+  const gerMealAnnualGross = gerMealMonthlyGross * mealActiveMonths;
+  const gerMealAnnualTaxable = gerMealMonthlyTaxable * mealActiveMonths;
 
-  // SS is applied to salary + taxable meal portion
-  const ssBaseAnnual = gerSalaryAnnual + gerMealAnnualTaxable;
-  const ssEmployeeAnnual = ssBaseAnnual * 0.11;
+  // SS is applied to salary + taxable meal portion, with a floor of 1 IAS per month
+  const ssBaseAnnual = payGerSalary
+    ? Math.max(gerSalaryAnnual + gerMealAnnualTaxable, IAS * 12)
+    : 0;
+  const ssEmployeeAnnual = ssBaseAnnual * SS_EMPLOYEE_RATE;
   const ssEmployerAnnual = payGerSalary
-    ? ssBaseAnnual * 0.2375
+    ? ssBaseAnnual * SS_EMPLOYER_RATE
     : ssMin * 12;
 
   const ssEmployee = ssEmployeeAnnual / 12;
@@ -270,54 +330,70 @@ function calcB2B(
 
   let annualTaxable: number;
   if (payGerSalary) {
-    // All meal voucher paid is deductible in IRC (whether or not exempt
-    // from IRS at the employee level).
     const annualDeductible =
       gerSalaryAnnual +
       ssEmployerAnnual +
       gerMealAnnualGross +
       (accounting + otherExp) * 12;
-    annualTaxable = Math.max(0, revenue * 12 - annualDeductible);
+    annualTaxable = Math.max(0, annualRevenue - annualDeductible);
   } else {
-    annualTaxable = revenue * 12 * 0.75;
+    annualTaxable = annualRevenue * 0.75;
   }
 
-  const annualIRC =
-    Math.min(25_000, annualTaxable) * 0.17 +
-    Math.max(0, annualTaxable - 25_000) * 0.21 +
-    annualTaxable * 0.015;
+  // Under transparência fiscal (Art. 6.º CIRC), IRC is not paid by the
+  // company — the matéria coletável is imputed to the partners and taxed
+  // at IRS instead.
+  const annualIRC = ftActive
+    ? 0
+    : Math.min(IRC_SME_LIMIT, annualTaxable) * IRC_SME_RATE +
+      Math.max(0, annualTaxable - IRC_SME_LIMIT) * IRC_RATE +
+      annualTaxable * DERRAMA_RATE;
   const irc = annualIRC / 12;
 
-  let gerSalaryNet = 0;
-  let gerSalaryIRS = 0;
-  if (payGerSalary) {
-    // IRS base: salary + taxable meal; exempt meal is added back to net
-    // after tax. Specific deduction = max(SS paid, €4 104).
-    const gerIrsBase = gerSalaryAnnual + gerMealAnnualTaxable;
-    const annualGerIRS = annualIRS(gerIrsBase, ssEmployeeAnnual);
-    gerSalaryIRS = annualGerIRS / 12;
-    const gerNetAnnual =
-      gerSalaryAnnual +
-      gerMealAnnualGross -
-      ssEmployeeAnnual -
-      annualGerIRS;
-    gerSalaryNet = gerNetAnnual / 12;
-  }
-
+  const avgMonthlyRevenue = annualRevenue / 12;
+  const avgMonthlyMealGross = gerMealAnnualGross / 12;
   const companyProfit =
-    revenue -
+    avgMonthlyRevenue -
     gerSalaryAvgMonthly -
     ssEmployer -
-    gerMealMonthlyGross -
+    avgMonthlyMealGross -
     accounting -
     otherExp -
     irc;
   const netProfit = Math.max(0, companyProfit);
+  const annualDividends = !ftActive && distributeDividends ? netProfit * 12 : 0;
+
+  let gerSalaryNet = 0;
+  let gerSalaryIRS = 0;
+  let imputedProfitNet = 0;
+
+  if (payGerSalary) {
+    let gerIrsBase = gerSalaryAnnual + gerMealAnnualTaxable;
+    if (ftActive) gerIrsBase += annualTaxable;
+    const annualGerIRS = annualIRS(gerIrsBase, ssEmployeeAnnual, annualDividends);
+    gerSalaryIRS = annualGerIRS / 12;
+
+    if (ftActive) {
+      // Split IRS proportionally between salary base and imputed profit
+      const salaryBase = gerSalaryAnnual + gerMealAnnualTaxable;
+      const denom = Math.max(1, gerIrsBase);
+      const irsOnSalary = annualGerIRS * (salaryBase / denom);
+      const irsOnImputed = annualGerIRS - irsOnSalary;
+      gerSalaryNet =
+        (gerSalaryAnnual + gerMealAnnualGross - ssEmployeeAnnual - irsOnSalary) / 12;
+      imputedProfitNet = (annualTaxable - irsOnImputed) / 12;
+    } else {
+      gerSalaryNet =
+        (gerSalaryAnnual + gerMealAnnualGross - ssEmployeeAnnual - annualGerIRS) / 12;
+    }
+  }
 
   let irsDividends = 0;
   let dividendsNet = 0;
   let retainedMonthly = 0;
-  if (distributeDividends) {
+  if (ftActive) {
+    // No dividend taxation under FT — profit imputed to partner already.
+  } else if (distributeDividends) {
     irsDividends = netProfit * 0.28;
     dividendsNet = netProfit - irsDividends;
   } else {
@@ -341,8 +417,12 @@ function calcB2B(
     irsDividends,
     dividendsNet,
     retainedMonthly,
-    net: gerSalaryNet + dividendsNet,
+    net: gerSalaryNet + dividendsNet + imputedProfitNet,
     ivaMonthly: revenue * IVA_RATE,
+    vacationMonth: vacationMonths > 0 ? b2bVacationMonth : 0,
+    imputedProfitNet,
+    fiscalTransparency: ftActive,
+    annualTaxable,
   };
 }
 
@@ -370,13 +450,12 @@ const ALLOWANCE_PRESETS: Array<Omit<AllowanceInput, 'id'>> = [
   templateUrl: './calculator.component.html',
   styleUrl: './calculator.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxEchartsDirective],
+  imports: [NgxEchartsDirective, LeadFormComponent],
   providers: [provideEchartsCore({ echarts: () => import('echarts') })],
 })
 export class CalculatorComponent {
   private readonly platformId = inject(PLATFORM_ID);
-  private readonly titleSvc = inject(Title);
-  private readonly metaSvc = inject(Meta);
+  private readonly seo = inject(SeoService);
 
   // ── Form signals ──────────────────────────────────────────────
   readonly grossSalary = signal(3_000);
@@ -384,7 +463,7 @@ export class CalculatorComponent {
   readonly setupCost = signal(360);
   readonly accountingFee = signal(100);
   readonly otherExpenses = signal(0);
-  readonly ssMin = signal(172);
+  readonly ssMin = signal(SS_MANAGER_MIN);
   readonly legalForm = signal<'lda' | 'eni'>('lda');
   readonly startMonth = signal(1);
 
@@ -402,9 +481,11 @@ export class CalculatorComponent {
 
   // B2B extras
   readonly addIVA = signal(true);
+  readonly b2bVacationMonth = signal(0);          // 0 = none
+  readonly fiscalTransparency = signal(true);
 
   // Extraction mode
-  readonly payGerSalary = signal(false);
+  readonly payGerSalary = signal(true);
   readonly gerSalary = signal(1_000);
   readonly include1314Ger = signal(true);
   readonly gerIncludeMeal = signal(false);
@@ -414,7 +495,7 @@ export class CalculatorComponent {
   readonly distributeDividends = signal(true);
 
   readonly ssEmployerAuto = computed(() =>
-    this.payGerSalary() ? this.gerSalary() * 0.2375 : this.ssMin(),
+    this.payGerSalary() ? Math.max(this.gerSalary(), IAS) * SS_EMPLOYER_RATE : this.ssMin(),
   );
 
   readonly monthOptions = MONTH_FULL.map((label, i) => ({ value: i + 1, label }));
@@ -425,11 +506,22 @@ export class CalculatorComponent {
   readonly isBrowser = isPlatformBrowser(this.platformId);
 
   constructor() {
-    this.titleSvc.setTitle('Calculadora B2B vs Contrato Portugal 2026 | WorkSmart');
-    this.metaSvc.updateTag({
-      name: 'description',
-      content:
+    this.seo.apply({
+      title: 'Calculadora B2B vs Contrato Portugal 2026 | WorkSmart',
+      description:
         'Compara o rendimento líquido entre contrato de trabalho e empresa B2B em Portugal. Inclui IRC, IRS, SS, IVA, 13.º/14.º e subsídio de alimentação para 2026.',
+      path: '/calculadora',
+    });
+    this.seo.setJsonLd('calc-app', {
+      '@context': 'https://schema.org',
+      '@type': 'WebApplication',
+      name: 'Calculadora B2B vs Contrato · Portugal 2026',
+      url: 'https://worksmart.pt/calculadora',
+      applicationCategory: 'FinanceApplication',
+      operatingSystem: 'All',
+      inLanguage: 'pt-PT',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
     });
     if (this.isBrowser) {
       this.startMonth.set(new Date().getMonth() + 1);
@@ -467,6 +559,8 @@ export class CalculatorComponent {
       this.gerMealDaily(),
       this.gerMealMethod(),
       this.gerWorkingDays(),
+      this.b2bVacationMonth(),
+      this.fiscalTransparency(),
     ),
   );
 
@@ -501,7 +595,7 @@ export class CalculatorComponent {
     const start = this.startMonth() - 1;
     const setup = this.setupCost();
     const iva = this.addIVA();
-    const retained = !this.distributeDividends();
+    const retained = !this.distributeDividends() && !b2b.fiscalTransparency;
 
     const labels = Array.from(
       { length: 12 },
@@ -525,7 +619,7 @@ export class CalculatorComponent {
     const combinedCum: number[] = [];
     for (let i = 0; i < 12; i++) {
       const cal = (start + i) % 12;
-      personalBal += b2b.gerSalaryNet + b2b.dividendsNet;
+      personalBal += b2b.gerSalaryNet + b2b.dividendsNet + b2b.imputedProfitNet;
       if (i === 0) personalBal -= setup;
 
       companyBal += b2b.retainedMonthly;
@@ -667,9 +761,10 @@ export class CalculatorComponent {
     const start = this.startMonth() - 1;
     const setup = this.setupCost();
     const hasSalary = this.payGerSalary();
-    const hasDividends = this.distributeDividends();
+    const hasDividends = this.distributeDividends() && !b2b.fiscalTransparency;
     const iva = this.addIVA();
     const vacMonth0 = this.vacationMonth() - 1;
+    const b2bVacMonth0 = b2b.vacationMonth > 0 ? b2b.vacationMonth - 1 : -1;
 
     const labels = Array.from(
       { length: 12 },
@@ -699,6 +794,13 @@ export class CalculatorComponent {
     );
     const vacationMark =
       vacIdx >= 0 ? [{ xAxis: labels[vacIdx] }] : [];
+
+    const b2bVacIdx =
+      b2bVacMonth0 >= 0
+        ? labels.findIndex((_, i) => (start + i) % 12 === b2bVacMonth0)
+        : -1;
+    const b2bVacationMark =
+      b2bVacIdx >= 0 ? [{ xAxis: labels[b2bVacIdx] }] : [];
 
     const fe = (v: number) =>
       `€${Math.round(v).toLocaleString('pt-PT')}`;
@@ -733,14 +835,20 @@ export class CalculatorComponent {
 
     const b2bTooltip = (i: number): string => {
       const isFirst = i === 0;
-      const isVat = iva && VAT_MONTHS.has((start + i) % 12);
+      const cal = (start + i) % 12;
+      const isVat = iva && VAT_MONTHS.has(cal);
+      const isB2BVacation = cal === b2bVacMonth0;
       const b2bNet = isFirst ? b2b.net - setup : b2b.net;
-      const ircLabel = hasSalary ? 'IRC (org.)' : 'IRC (simpl.)';
+      const ircLabel = b2b.fiscalTransparency
+        ? 'IRC (transparência)'
+        : hasSalary
+          ? 'IRC (org.)'
+          : 'IRC (simpl.)';
       const ssLabel = hasSalary ? 'SS empregador (23,75%)' : 'SS gerente';
 
       let html = `<div style="color:#94a3b8;font-size:10px;font-weight:700;margin-bottom:6px;text-transform:uppercase;letter-spacing:.06em">B2B</div>`;
-      html += `<div>Faturação: ${fe(b2b.revenue)}</div>`;
-      if (iva) {
+      html += `<div>Faturação: ${isB2BVacation ? '<span style="color:#a78bfa">€0 (férias)</span>' : fe(b2b.revenue)}</div>`;
+      if (iva && !isB2BVacation) {
         html += `<div style="color:#fbbf24">+ IVA 23% cobrado: ${fe(b2b.ivaMonthly)}</div>`;
       }
       html += `<div style="color:#f87171">${ircLabel}: −${fe(b2b.irc)}</div>`;
@@ -759,7 +867,13 @@ export class CalculatorComponent {
         html += `</div>`;
       }
 
-      if (hasDividends) {
+      if (b2b.fiscalTransparency) {
+        html += `<div style="border-top:1px solid #334155;margin-top:5px;padding-top:5px">`;
+        html += `<div style="color:#a78bfa;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px">Transparência fiscal</div>`;
+        html += `<div>Lucro imputado: ${fe(b2b.annualTaxable / 12)}</div>`;
+        html += `<div style="font-weight:600">→ Imputação líq.: ${fe(b2b.imputedProfitNet)}</div>`;
+        html += `</div>`;
+      } else if (hasDividends) {
         html += `<div style="border-top:1px solid #334155;margin-top:5px;padding-top:5px">`;
         html += `<div>Lucro empresa: ${fe(Math.max(0, b2b.companyProfit))}</div>`;
         html += `<div style="color:#f87171">IRS divid. (28%): −${fe(b2b.irsDividends)}</div>`;
@@ -773,6 +887,8 @@ export class CalculatorComponent {
         html += `<div style="color:#f87171">Setup (1.ª vez): −${fe(setup)}</div>`;
       if (isVat)
         html += `<div style="color:#fbbf24;margin-top:4px">⚠ IVA trimestral entregue: ${fe(b2b.ivaMonthly * 3)}</div>`;
+      if (isB2BVacation)
+        html += `<div style="color:#a78bfa;margin-top:4px">🏖 Férias B2B: sem faturação este mês</div>`;
       html += `<div style="font-weight:700;margin-top:6px;border-top:1px solid #334155;padding-top:6px">Líquido pessoal: ${fe(b2bNet)}</div>`;
       return html;
     };
@@ -857,24 +973,43 @@ export class CalculatorComponent {
           lineStyle: { color: '#8b2020', width: 2.5 },
           itemStyle: { color: '#8b2020' },
           areaStyle: { color: 'rgba(139,32,32,0.06)' },
-          markLine: vatMarkData.length
-            ? {
-                silent: true,
-                symbol: ['none', 'none'],
-                lineStyle: {
-                  color: '#f59e0b',
-                  type: 'dashed',
-                  width: 1.5,
-                },
-                label: {
-                  position: 'insideStartTop',
-                  color: '#f59e0b',
-                  fontSize: 10,
-                  formatter: 'IVA',
-                },
-                data: vatMarkData,
-              }
-            : undefined,
+          markLine:
+            vatMarkData.length || b2bVacationMark.length
+              ? {
+                  silent: true,
+                  symbol: ['none', 'none'],
+                  lineStyle: {
+                    color: '#f59e0b',
+                    type: 'dashed',
+                    width: 1.5,
+                  },
+                  label: {
+                    position: 'insideStartTop',
+                    color: '#f59e0b',
+                    fontSize: 10,
+                  },
+                  data: [
+                    ...vatMarkData.map((m) => ({
+                      ...m,
+                      label: { formatter: 'IVA', color: '#f59e0b' },
+                      lineStyle: {
+                        color: '#f59e0b',
+                        type: 'dashed' as const,
+                        width: 1.5,
+                      },
+                    })),
+                    ...b2bVacationMark.map((m) => ({
+                      ...m,
+                      label: { formatter: '🏖 Férias', color: '#a78bfa' },
+                      lineStyle: {
+                        color: '#a78bfa',
+                        type: 'dotted' as const,
+                        width: 1.5,
+                      },
+                    })),
+                  ],
+                }
+              : undefined,
         },
       ],
     };

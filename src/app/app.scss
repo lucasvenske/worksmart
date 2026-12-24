@@ -25,7 +25,8 @@
 
   .flag { font-size: 1.75rem; line-height: 1; }
 
-  h1 {
+  .brand-name {
+    display: block;
     font-size: 1.25rem;
     font-weight: 700;
     letter-spacing: -.02em;
@@ -75,6 +76,25 @@
   text-align: center;
   font-size: .8125rem;
   color: var(--color-text-muted);
+
+  p { margin: 0 0 .5rem; }
+}
+
+.footer-nav {
+  display: inline-flex;
+  gap: .5rem;
+  align-items: center;
+  font-size: .8125rem;
+
+  a {
+    color: var(--color-text-muted);
+    text-decoration: none;
+
+    &:hover {
+      color: var(--color-primary);
+      text-decoration: underline;
+    }
+  }
 }
 
 // ── Responsive ──────────────────────────────────────────

@@ -1,0 +1,142 @@
+@if (status() === 'success') {
+  <section class="lead-card lead-card--success" aria-live="polite">
+    <div class="lead-success">
+      <div class="lead-success-icon" aria-hidden="true">✓</div>
+      <h3>Pedido recebido — obrigado, {{ nome() }}.</h3>
+      <p>
+        Vamos enviar o seu pedido a um contabilista parceiro especializado em
+        @switch (situacao()) {
+          @case ('b2b') { gestão de empresas B2B }
+          @case ('cltc') { transição para B2B }
+          @default { análise comparativa de regimes }
+        }
+        em Portugal. Receberá uma resposta em até 48h úteis no email <strong>{{ email() }}</strong>.
+      </p>
+      <p class="lead-success-note">
+        Entretanto, partilhe a calculadora com colegas — quanto mais simulações, melhor o
+        diagnóstico que o contabilista poderá fazer.
+      </p>
+    </div>
+  </section>
+} @else {
+  <section class="lead-card" aria-labelledby="lead-form-title">
+    <header class="lead-header">
+      <span class="lead-eyebrow">Próximo passo</span>
+      <h3 id="lead-form-title">
+        @if (recommendation() === 'b2b') {
+          Quer concretizar a transição para B2B?
+        } @else if (recommendation() === 'cltc') {
+          Quer validar se vale mesmo a pena ficar no contrato?
+        } @else {
+          Indeciso? Fale com um contabilista parceiro.
+        }
+      </h3>
+      <p class="lead-sub">
+        Conectamos a sua simulação a um contabilista certificado em Portugal.
+        Resposta personalizada em 48h. <strong>Gratuito e sem compromisso.</strong>
+      </p>
+    </header>
+
+    <form class="lead-form" (submit)="submit($event)" novalidate>
+      <div class="lead-grid">
+        <div class="form-field">
+          <label for="lead-nome">Nome</label>
+          <input
+            id="lead-nome"
+            type="text"
+            autocomplete="name"
+            required
+            [value]="nome()"
+            (input)="setNome($event)"
+          />
+        </div>
+        <div class="form-field">
+          <label for="lead-email">Email</label>
+          <input
+            id="lead-email"
+            type="email"
+            autocomplete="email"
+            required
+            [value]="email()"
+            (input)="setEmail($event)"
+          />
+        </div>
+      </div>
+
+      <fieldset class="lead-fieldset">
+        <legend>Situação atual</legend>
+        <div class="lead-radios">
+          <label class="lead-radio" [class.lead-radio--active]="situacao() === 'cltc'">
+            <input
+              type="radio"
+              name="situacao"
+              value="cltc"
+              [checked]="situacao() === 'cltc'"
+              (change)="setSituacao('cltc')"
+            />
+            Contrato sem termo
+          </label>
+          <label class="lead-radio" [class.lead-radio--active]="situacao() === 'b2b'">
+            <input
+              type="radio"
+              name="situacao"
+              value="b2b"
+              [checked]="situacao() === 'b2b'"
+              (change)="setSituacao('b2b')"
+            />
+            Já em B2B
+          </label>
+          <label class="lead-radio" [class.lead-radio--active]="situacao() === 'undecided'">
+            <input
+              type="radio"
+              name="situacao"
+              value="undecided"
+              [checked]="situacao() === 'undecided'"
+              (change)="setSituacao('undecided')"
+            />
+            A decidir
+          </label>
+        </div>
+      </fieldset>
+
+      <div class="form-field">
+        <label for="lead-mensagem">Mensagem <small>(opcional)</small></label>
+        <textarea
+          id="lead-mensagem"
+          rows="3"
+          placeholder="Contexto adicional — sector, número de clientes, dúvidas específicas…"
+          [value]="mensagem()"
+          (input)="setMensagem($event)"
+        ></textarea>
+      </div>
+
+      <label class="lead-consent">
+        <input type="checkbox" [checked]="consent()" (change)="setConsent($event)" />
+        <span>
+          Aceito que os meus dados sejam partilhados com um contabilista parceiro para resposta a
+          este pedido. Ler
+          <a routerLink="/privacidade">política de privacidade</a> e
+          <a routerLink="/termos">termos</a>.
+        </span>
+      </label>
+
+      @if (status() === 'error') {
+        <p class="lead-error" role="alert">
+          Não foi possível enviar — {{ errorMsg() }}. Tente novamente em alguns segundos.
+        </p>
+      }
+
+      <button type="submit" class="lead-submit" [disabled]="!canSubmit()">
+        @if (status() === 'submitting') {
+          A enviar…
+        } @else {
+          Falar com um contabilista
+        }
+      </button>
+
+      <p class="lead-disclaimer">
+        Anexamos automaticamente o resumo da sua simulação para o contabilista preparar a resposta.
+      </p>
+    </form>
+  </section>
+}
