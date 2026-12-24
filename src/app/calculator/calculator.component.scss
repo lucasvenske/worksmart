@@ -586,10 +586,10 @@
   margin-top: .45rem;
   font-size: .72rem;
   line-height: 1.35;
-  color: var(--color-past);
+  color: #92400e;
   padding: .45rem .65rem;
-  background: color-mix(in srgb, var(--color-past) 8%, var(--color-bg));
-  border-left: 3px solid var(--color-past);
+  background: color-mix(in srgb, #f59e0b 12%, var(--color-bg));
+  border-left: 3px solid #f59e0b;
   border-radius: var(--radius-sm);
 }
 

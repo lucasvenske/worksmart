@@ -1,12 +1,24 @@
 <main class="main" id="main-content">
   <div class="container">
     <section class="intro" aria-label="Introdução">
-      <h1>Feriados e Datas Fiscais Portugal {{ dates.year }}</h1>
+      <h1>Feriados e Datas Fiscais Portugal {{ year() }}</h1>
       <p>
         Consulte todos os <strong>feriados nacionais</strong> e as principais
-        <strong>datas fiscais</strong> de Portugal para {{ dates.year }}.
+        <strong>datas fiscais</strong> de Portugal para {{ year() }}.
       </p>
     </section>
+
+    <div class="year-picker" role="group" aria-label="Ano">
+      @for (y of years; track y) {
+        <button
+          type="button"
+          class="year-btn"
+          [class.active]="year() === y"
+          [attr.aria-pressed]="year() === y"
+          (click)="setYear(y)"
+        >{{ y }}</button>
+      }
+    </div>
 
     <div class="tabs" role="tablist" aria-label="Tipo de datas">
       <button
@@ -20,7 +32,7 @@
       >
         <span class="tab-icon" aria-hidden="true">📅</span>
         Feriados Nacionais
-        <span class="tab-count">{{ dates.holidays.length }}</span>
+        <span class="tab-count">{{ calendar().holidays.length }}</span>
       </button>
       <button
         class="tab"
@@ -33,7 +45,7 @@
       >
         <span class="tab-icon" aria-hidden="true">💼</span>
         Datas Fiscais
-        <span class="tab-count">{{ dates.fiscalDates.length }}</span>
+        <span class="tab-count">{{ calendar().fiscalDates.length }}</span>
       </button>
     </div>
 
@@ -45,7 +57,7 @@
       [class.hidden]="activeTab() !== 'holidays'"
     >
       <div class="panel-header">
-        <h2>Feriados Nacionais {{ dates.year }}</h2>
+        <h2>Feriados Nacionais {{ year() }}</h2>
         <p>Datas oficiais aprovadas pelo Governo Português</p>
       </div>
 
@@ -53,7 +65,7 @@
         <section class="month-group" [attr.aria-label]="group.month">
           <h3 class="month-label">{{ group.month }}</h3>
           <ul class="date-list">
-            @for (entry of group.entries; track entry.date.getTime()) {
+            @for (entry of group.entries; track entry) {
               <li
                 class="date-card"
                 [class.past]="dates.isPast(entry.date)"
@@ -96,15 +108,21 @@
       [class.hidden]="activeTab() !== 'fiscal'"
     >
       <div class="panel-header">
-        <h2>Datas Fiscais {{ dates.year }}</h2>
+        <h2>Datas Fiscais {{ year() }}</h2>
         <p>Prazos de entrega e pagamento de impostos em Portugal</p>
+        @if (calendar().provisional) {
+          <p class="provisional-note">
+            ⚠ Datas provisórias: seguem os prazos gerais da lei. A Autoridade Tributária ainda não
+            publicou a agenda fiscal de {{ year() }} e pode prorrogar prazos.
+          </p>
+        }
       </div>
 
       @for (group of fiscalGroups(); track group.monthIndex) {
         <section class="month-group" [attr.aria-label]="group.month">
           <h3 class="month-label">{{ group.month }}</h3>
           <ul class="date-list">
-            @for (entry of group.entries; track entry.date.getTime()) {
+            @for (entry of group.entries; track entry) {
               <li
                 class="date-card date-card--fiscal"
                 [class.past]="dates.isPast(entry.date)"

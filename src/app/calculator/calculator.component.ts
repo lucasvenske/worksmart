@@ -12,86 +12,21 @@ import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
 import { SeoService } from '../seo.service';
 import { LeadFormComponent } from '../lead-form/lead-form.component';
-
-// ── IRS 2026 progressive brackets ────────────────────────────────
-// Art. 68.º CIRS, redação do DL 212/2026, de 4/11 (efeitos a 1/1/2026)
-const IRS_BRACKETS = [
-  { limit: 8_342, rate: 0.122 },
-  { limit: 12_587, rate: 0.152 },
-  { limit: 17_838, rate: 0.207 },
-  { limit: 23_089, rate: 0.236 },
-  { limit: 29_397, rate: 0.306 },
-  { limit: 43_090, rate: 0.346 },
-  { limit: 46_566, rate: 0.431 },
-  { limit: 86_634, rate: 0.446 },
-  { limit: Infinity, rate: 0.48 },
-];
-
-const IAS = 537.13;                         // Indexante dos Apoios Sociais 2026
-const SPECIFIC_DEDUCTION = 8.54 * IAS;      // Art. 25.º CIRS (€4.587,09)
-const TAX_CREDITS = 600;                    // Deduções à coleta (estimativa)
-const EXISTENCE_MINIMUM = 12_880;           // Art. 70.º CIRS — valor de referência 2026
-const GENERAL_EXPENSES_LIMIT = 250;         // Art. 78.º-B CIRS
-
-const IVA_RATE = 0.23;
-const ISENCAO_THRESHOLD = 15_000;           // Art. 53.º CIVA 2026
-const MEAL_LIMIT_CASH = 6.15;               // €/dia isento (dinheiro)
-const MEAL_LIMIT_CARD = 10.46;              // €/dia isento (cartão)
-
-// Art. 87.º CIRC — PME, períodos de tributação iniciados em 2026
-const IRC_SME_LIMIT = 50_000;
-const IRC_SME_RATE = 0.15;
-const IRC_RATE = 0.19;
-const DERRAMA_RATE = 0.015;                 // Derrama municipal máxima
-
-const SS_EMPLOYEE_RATE = 0.11;
-const SS_EMPLOYER_RATE = 0.2375;
-// Gerente sem salário: contribuição total (34,75%) sobre a base mínima de 1 IAS
-const SS_MANAGER_MIN = Math.round(IAS * (SS_EMPLOYEE_RATE + SS_EMPLOYER_RATE) * 100) / 100;
-
-function progressiveTax(income: number): number {
-  let tax = 0;
-  let prev = 0;
-  for (const { limit, rate } of IRS_BRACKETS) {
-    if (income <= prev) break;
-    tax += (Math.min(income, limit) - prev) * rate;
-    prev = limit;
-  }
-  return tax;
-}
-
-// Taxa adicional de solidariedade (Art. 68.º-A CIRS)
-function solidarityTax(income: number): number {
-  return (
-    Math.max(0, Math.min(income, 250_000) - 80_000) * 0.025 +
-    Math.max(0, income - 250_000) * 0.05
-  );
-}
-
-// Abatimento por mínimo de existência (Art. 70.º CIRS), um titular
-function existenceAllowance(gross: number, specific: number, flatTaxed: number): number {
-  if (gross > 2.2 * 14 * IAS || flatTaxed > 14 * IAS) return 0;
-  const { limit, rate } = IRS_BRACKETS[0];
-  const expenses = GENERAL_EXPENSES_LIMIT / rate;
-  const upper = EXISTENCE_MINIMUM - expenses / 3.6 + limit / 3.6;
-  let allowance: number;
-  if (gross <= EXISTENCE_MINIMUM) {
-    allowance = EXISTENCE_MINIMUM - specific - expenses;
-  } else if (gross <= upper) {
-    allowance = EXISTENCE_MINIMUM - 2.6 * (gross - EXISTENCE_MINIMUM) - specific - expenses;
-  } else {
-    allowance = upper - limit - 1.35 * (gross - upper) - specific;
-  }
-  return Math.min(Math.max(0, allowance), Math.max(0, gross - specific));
-}
-
-// `flatTaxed`: rendimentos tributados a taxa liberatória (ex.: dividendos não englobados)
-function annualIRS(annualTaxable: number, ssAnnual: number, flatTaxed = 0): number {
-  const specific = Math.max(ssAnnual, SPECIFIC_DEDUCTION);
-  const allowance = existenceAllowance(annualTaxable, specific, flatTaxed);
-  const income = Math.max(0, annualTaxable - specific - allowance);
-  return Math.max(0, progressiveTax(income) - TAX_CREDITS) + solidarityTax(income);
-}
+import {
+  DERRAMA_RATE,
+  IVA_RATE,
+  SS_EMPLOYEE_RATE,
+  SS_EMPLOYER_RATE,
+  TAX_RULES,
+  TAX_YEARS,
+  TaxRules,
+  TaxYear,
+  annualIRS,
+  currentTaxYear,
+  managerMinSS,
+  mealLimit,
+  specificDeduction,
+} from '../tax-rules';
 
 // ── Employment ────────────────────────────────────────────────────
 export interface AllowanceInput {
@@ -139,6 +74,7 @@ interface EmploymentResult {
 }
 
 function calcEmployment(
+  rules: TaxRules,
   base: number,
   include1314: boolean,
   duodecimos: boolean,
@@ -151,9 +87,9 @@ function calcEmployment(
   allowances: AllowanceInput[],
   vacationMonth: number,        // 1..12
 ): EmploymentResult {
-  const mealLimit = mealMethod === 'card' ? MEAL_LIMIT_CARD : MEAL_LIMIT_CASH;
-  const mealDailyExempt = Math.min(mealDaily, mealLimit);
-  const mealDailyTaxable = Math.max(0, mealDaily - mealLimit);
+  const exemptLimit = mealLimit(rules, mealMethod);
+  const mealDailyExempt = Math.min(mealDaily, exemptLimit);
+  const mealDailyTaxable = Math.max(0, mealDaily - exemptLimit);
 
   // Annual aggregates
   const annualBase = base * 12;
@@ -179,7 +115,7 @@ function calcEmployment(
 
   const annualSSEmployee = annualTaxable * SS_EMPLOYEE_RATE;
   const annualSSEmployer = annualTaxable * SS_EMPLOYER_RATE;
-  const annualIrs = annualIRS(annualTaxable, annualSSEmployee);
+  const annualIrs = annualIRS(rules, annualTaxable, annualSSEmployee);
   const annualNet = annualGross - annualSSEmployee - annualIrs;
 
   // Monthly breakdown (index 0 = Jan … 11 = Dec)
@@ -279,6 +215,7 @@ interface B2BResult {
 }
 
 function calcB2B(
+  rules: TaxRules,
   revenue: number,
   accounting: number,
   otherExp: number,
@@ -306,10 +243,10 @@ function calcB2B(
 
   // Meal voucher: skip the vacation month, parallel to contract logic.
   const mealOn = payGerSalary && gerIncludeMeal;
-  const mealLimit = gerMealMethod === 'card' ? MEAL_LIMIT_CARD : MEAL_LIMIT_CASH;
+  const exemptLimit = mealLimit(rules, gerMealMethod);
   const gerMealMonthlyGross = mealOn ? gerWorkingDays * gerMealDaily : 0;
   const gerMealMonthlyExempt = mealOn
-    ? gerWorkingDays * Math.min(gerMealDaily, mealLimit)
+    ? gerWorkingDays * Math.min(gerMealDaily, exemptLimit)
     : 0;
   const gerMealMonthlyTaxable = gerMealMonthlyGross - gerMealMonthlyExempt;
   const mealActiveMonths = activeMonths;
@@ -318,7 +255,7 @@ function calcB2B(
 
   // SS is applied to salary + taxable meal portion, with a floor of 1 IAS per month
   const ssBaseAnnual = payGerSalary
-    ? Math.max(gerSalaryAnnual + gerMealAnnualTaxable, IAS * 12)
+    ? Math.max(gerSalaryAnnual + gerMealAnnualTaxable, rules.ias * 12)
     : 0;
   const ssEmployeeAnnual = ssBaseAnnual * SS_EMPLOYEE_RATE;
   const ssEmployerAnnual = payGerSalary
@@ -345,8 +282,8 @@ function calcB2B(
   // at IRS instead.
   const annualIRC = ftActive
     ? 0
-    : Math.min(IRC_SME_LIMIT, annualTaxable) * IRC_SME_RATE +
-      Math.max(0, annualTaxable - IRC_SME_LIMIT) * IRC_RATE +
+    : Math.min(rules.ircSmeLimit, annualTaxable) * rules.ircSmeRate +
+      Math.max(0, annualTaxable - rules.ircSmeLimit) * rules.ircRate +
       annualTaxable * DERRAMA_RATE;
   const irc = annualIRC / 12;
 
@@ -370,7 +307,7 @@ function calcB2B(
   if (payGerSalary) {
     let gerIrsBase = gerSalaryAnnual + gerMealAnnualTaxable;
     if (ftActive) gerIrsBase += annualTaxable;
-    const annualGerIRS = annualIRS(gerIrsBase, ssEmployeeAnnual, annualDividends);
+    const annualGerIRS = annualIRS(rules, gerIrsBase, ssEmployeeAnnual, annualDividends);
     gerSalaryIRS = annualGerIRS / 12;
 
     if (ftActive) {
@@ -457,13 +394,20 @@ export class CalculatorComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly seo = inject(SeoService);
 
+  // ── Ano fiscal ────────────────────────────────────────────────
+  readonly taxYears = TAX_YEARS;
+  readonly year = signal<TaxYear>(currentTaxYear());
+  readonly rules = computed(() => TAX_RULES[this.year()]);
+  readonly specificDeduction = computed(() => specificDeduction(this.rules()));
+  readonly managerMinSS = computed(() => managerMinSS(this.rules()));
+
   // ── Form signals ──────────────────────────────────────────────
   readonly grossSalary = signal(3_000);
   readonly b2bRevenue = signal(4_500);
   readonly setupCost = signal(360);
   readonly accountingFee = signal(100);
   readonly otherExpenses = signal(0);
-  readonly ssMin = signal(SS_MANAGER_MIN);
+  readonly ssMin = signal(managerMinSS(this.rules()));
   readonly legalForm = signal<'lda' | 'eni'>('lda');
   readonly startMonth = signal(1);
 
@@ -473,7 +417,7 @@ export class CalculatorComponent {
   readonly sub13Month = signal(6);    // June
   readonly sub14Month = signal(11);   // November
   readonly includeMeal = signal(true);
-  readonly mealDaily = signal(MEAL_LIMIT_CARD);
+  readonly mealDaily = signal(this.rules().mealLimitCard);
   readonly mealMethod = signal<'cash' | 'card'>('card');
   readonly workingDays = signal(22);
   readonly allowances = signal<AllowanceInput[]>([]);
@@ -489,13 +433,13 @@ export class CalculatorComponent {
   readonly gerSalary = signal(1_000);
   readonly include1314Ger = signal(true);
   readonly gerIncludeMeal = signal(false);
-  readonly gerMealDaily = signal(MEAL_LIMIT_CARD);
+  readonly gerMealDaily = signal(this.rules().mealLimitCard);
   readonly gerMealMethod = signal<'cash' | 'card'>('card');
   readonly gerWorkingDays = signal(22);
   readonly distributeDividends = signal(true);
 
   readonly ssEmployerAuto = computed(() =>
-    this.payGerSalary() ? Math.max(this.gerSalary(), IAS) * SS_EMPLOYER_RATE : this.ssMin(),
+    this.payGerSalary() ? Math.max(this.gerSalary(), this.rules().ias) * SS_EMPLOYER_RATE : this.ssMin(),
   );
 
   readonly monthOptions = MONTH_FULL.map((label, i) => ({ value: i + 1, label }));
@@ -506,16 +450,17 @@ export class CalculatorComponent {
   readonly isBrowser = isPlatformBrowser(this.platformId);
 
   constructor() {
+    const year = this.year();
     this.seo.apply({
-      title: 'Calculadora B2B vs Contrato Portugal 2026 | WorkSmart',
+      title: `Calculadora B2B vs Contrato Portugal ${year} | WorkSmart`,
       description:
-        'Compara o rendimento líquido entre contrato de trabalho e empresa B2B em Portugal. Inclui IRC, IRS, SS, IVA, 13.º/14.º e subsídio de alimentação para 2026.',
+        `Compara o rendimento líquido entre contrato de trabalho e empresa B2B em Portugal. Inclui IRC, IRS, SS, IVA, 13.º/14.º e subsídio de alimentação para ${year}.`,
       path: '/calculadora',
     });
     this.seo.setJsonLd('calc-app', {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
-      name: 'Calculadora B2B vs Contrato · Portugal 2026',
+      name: `Calculadora B2B vs Contrato · Portugal ${year}`,
       url: 'https://worksmart.pt/calculadora',
       applicationCategory: 'FinanceApplication',
       operatingSystem: 'All',
@@ -531,6 +476,7 @@ export class CalculatorComponent {
   // ── Computed results ──────────────────────────────────────────
   readonly employment = computed(() =>
     calcEmployment(
+      this.rules(),
       this.grossSalary(),
       this.include1314(),
       this.duodecimos(),
@@ -547,6 +493,7 @@ export class CalculatorComponent {
 
   readonly b2b = computed(() =>
     calcB2B(
+      this.rules(),
       this.b2bRevenue(),
       this.accountingFee(),
       this.otherExpenses(),
@@ -586,7 +533,7 @@ export class CalculatorComponent {
   });
 
   readonly isencaoWarning = computed(
-    () => !this.addIVA() && this.b2bRevenue() * 12 > ISENCAO_THRESHOLD,
+    () => !this.addIVA() && this.b2bRevenue() * 12 > this.rules().vatExemptionLimit,
   );
 
   readonly patrimonyChartOptions = computed<EChartsOption>(() => {
@@ -1015,9 +962,33 @@ export class CalculatorComponent {
     };
   });
 
+  // ── Mudança de ano ────────────────────────────────────────────
+  // Atualiza os valores por defeito que dependem do ano, sem tocar nos que o utilizador alterou.
+  setYear(event: Event): void {
+    const year = +(event.target as HTMLSelectElement).value as TaxYear;
+    const prev = this.rules();
+    const next = TAX_RULES[year];
+    if (this.ssMin() === managerMinSS(prev)) this.ssMin.set(managerMinSS(next));
+    if (this.mealDaily() === mealLimit(prev, this.mealMethod())) {
+      this.mealDaily.set(mealLimit(next, this.mealMethod()));
+    }
+    if (this.gerMealDaily() === mealLimit(prev, this.gerMealMethod())) {
+      this.gerMealDaily.set(mealLimit(next, this.gerMealMethod()));
+    }
+    this.year.set(year);
+  }
+
   // ── Formatting ────────────────────────────────────────────────
   fmt(v: number): string {
     return Math.round(v).toLocaleString('pt-PT');
+  }
+
+  fmtCents(v: number): string {
+    return v.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  fmtPercent(rate: number): string {
+    return (rate * 100).toLocaleString('pt-PT', { maximumFractionDigits: 1 });
   }
 
   fmtSigned(v: number): string {
@@ -1058,15 +1029,15 @@ export class CalculatorComponent {
   // ── Meal method radio ─────────────────────────────────────────
   setMealMethod(method: 'cash' | 'card'): void {
     this.mealMethod.set(method);
-    const limit = method === 'card' ? MEAL_LIMIT_CARD : MEAL_LIMIT_CASH;
-    const otherLimit = method === 'card' ? MEAL_LIMIT_CASH : MEAL_LIMIT_CARD;
+    const limit = mealLimit(this.rules(), method);
+    const otherLimit = mealLimit(this.rules(), method === 'card' ? 'cash' : 'card');
     if (this.mealDaily() === otherLimit) this.mealDaily.set(limit);
   }
 
   setGerMealMethod(method: 'cash' | 'card'): void {
     this.gerMealMethod.set(method);
-    const limit = method === 'card' ? MEAL_LIMIT_CARD : MEAL_LIMIT_CASH;
-    const otherLimit = method === 'card' ? MEAL_LIMIT_CASH : MEAL_LIMIT_CARD;
+    const limit = mealLimit(this.rules(), method);
+    const otherLimit = mealLimit(this.rules(), method === 'card' ? 'cash' : 'card');
     if (this.gerMealDaily() === otherLimit) this.gerMealDaily.set(limit);
   }
 

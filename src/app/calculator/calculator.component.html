@@ -1,7 +1,7 @@
 <div class="calc-page">
   <div class="calc-container">
     <header class="calc-intro">
-      <h1>Calculadora B2B vs Contrato de Trabalho · Portugal 2026</h1>
+      <h1>Calculadora B2B vs Contrato de Trabalho · Portugal {{ year() }}</h1>
       <p>
         Simula o rendimento líquido e o património ao longo do ano em ambos os regimes, incluindo
         IRS, IRC, Segurança Social, IVA, 13.º/14.º e subsídio de alimentação.
@@ -11,6 +11,23 @@
 
       <!-- ── FORM ──────────────────────────────────────────── -->
       <aside class="calc-form" aria-label="Parâmetros da simulação">
+
+        <section class="form-section">
+          <div class="form-field">
+            <label for="taxYear">Ano fiscal</label>
+            <select id="taxYear" (change)="setYear($event)">
+              @for (y of taxYears; track y) {
+                <option [value]="y" [selected]="year() === y">{{ y }}</option>
+              }
+            </select>
+          </div>
+          @if (rules().provisional) {
+            <p class="field-warning">
+              ⚠ Valores provisórios: os escalões de IRS, o IAS e o subsídio de alimentação de
+              {{ year() }} aguardam publicação em Diário da República.
+            </p>
+          }
+        </section>
 
         <!-- ── Contrato de Trabalho ───────────────────────── -->
         <section class="form-section">
@@ -102,7 +119,7 @@
                     [checked]="mealMethod() === 'card'"
                     (change)="setMealMethod('card')"
                   />
-                  Cartão-refeição <small>(€10,46/dia)</small>
+                  Cartão-refeição <small>(€{{ fmtCents(rules().mealLimitCard) }}/dia)</small>
                 </label>
                 <label class="radio-item" [class.radio-item--active]="mealMethod() === 'cash'">
                   <input
@@ -110,7 +127,7 @@
                     [checked]="mealMethod() === 'cash'"
                     (change)="setMealMethod('cash')"
                   />
-                  Dinheiro <small>(€6,15/dia)</small>
+                  Dinheiro <small>(€{{ fmtCents(rules().mealLimitCash) }}/dia)</small>
                 </label>
               </div>
 
@@ -248,7 +265,7 @@
               [class.form-derived--alert]="isencaoWarning()"
             >
               <span>Regime de isenção <small>(Art. 53.º)</small></span>
-              <strong>Até €15.000/ano</strong>
+              <strong>Até €{{ fmt(rules().vatExemptionLimit) }}/ano</strong>
             </div>
             @if (isencaoWarning()) {
               <p class="field-warning">
@@ -337,7 +354,7 @@
                       [checked]="gerMealMethod() === 'card'"
                       (change)="setGerMealMethod('card')"
                     />
-                    Cartão-refeição <small>(€10,46/dia)</small>
+                    Cartão-refeição <small>(€{{ fmtCents(rules().mealLimitCard) }}/dia)</small>
                   </label>
                   <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'cash'">
                     <input
@@ -345,7 +362,7 @@
                       [checked]="gerMealMethod() === 'cash'"
                       (change)="setGerMealMethod('cash')"
                     />
-                    Dinheiro <small>(€6,15/dia)</small>
+                    Dinheiro <small>(€{{ fmtCents(rules().mealLimitCash) }}/dia)</small>
                   </label>
                 </div>
                 <div class="form-field">
@@ -405,7 +422,7 @@
               @if (payGerSalary()) {
                 <span class="field-hint">SS empregador (23,75%) — automático</span>
               } @else {
-                <span class="field-hint">mín. €186,65</span>
+                <span class="field-hint">mín. €{{ fmtCents(managerMinSS()) }}</span>
               }
             </label>
             <div class="input-eur" [class.input-eur--readonly]="payGerSalary()">
@@ -578,17 +595,17 @@
 
         <ul class="calc-notes">
           <li>13.º e 14.º sujeitos a IRS e SS como salário regular. Duodécimos distribuem o valor por 12 meses.</li>
-          <li>Subsídio de alimentação isento até €6,15/dia (dinheiro) ou €10,46/dia (cartão) em 2026.</li>
-          <li>IVA de 23% sobre serviços. Regime de isenção (Art. 53.º) até €15.000/ano de faturação.</li>
+          <li>Subsídio de alimentação isento até €{{ fmtCents(rules().mealLimitCash) }}/dia (dinheiro) ou €{{ fmtCents(rules().mealLimitCard) }}/dia (cartão) em {{ year() }}.</li>
+          <li>IVA de 23% sobre serviços. Regime de isenção (Art. 53.º) até €{{ fmt(rules().vatExemptionLimit) }}/ano de faturação.</li>
           <li>Sem salário: regime simplificado IRC — coeficiente 0,75 para atividades do Art. 151.º CIRS. Exige opção, rendimentos até €200.000/ano e não estar em transparência fiscal.</li>
           <li>Com salário: contabilidade organizada — salário e SS empregador dedutíveis em IRC</li>
-          <li>IRC 2026 (PME): 15% até €50.000 de matéria coletável · 19% acima · + derrama municipal até 1,5%</li>
-          <li>IRS pelos escalões de 2026 (DL 212/2026), para um titular sem dependentes: dedução específica de €4.587,09, mínimo de existência, taxa adicional de solidariedade e €600 estimados de deduções à coleta.</li>
+          <li>IRC {{ year() }} (PME): {{ fmtPercent(rules().ircSmeRate) }}% até €{{ fmt(rules().ircSmeLimit) }} de matéria coletável · {{ fmtPercent(rules().ircRate) }}% acima · + derrama municipal até 1,5%</li>
+          <li>IRS pelos escalões de {{ year() }} ({{ rules().irsSource }}), para um titular sem dependentes: dedução específica de €{{ fmtCents(specificDeduction()) }}, mínimo de existência, taxa adicional de solidariedade e €600 estimados de deduções à coleta.</li>
           <li>Dividendos tributados a 28% (taxa liberatória). Englobamento não considerado.</li>
           <li>Transparência fiscal (Art. 6.º CIRC): <strong>obrigatória</strong> para sociedades de profissionais (ex.: um programador ou consultor com unipessoal) — não há IRC e o lucro tributável é imputado ao sócio, tributado em IRS progressivo mesmo sem distribuição. Nesse caso, os cenários com IRC e dividendos não se aplicam.</li>
           <li>Mês de férias B2B: sem faturação nesse mês; salário, SS e contabilidade continuam a correr.</li>
           <li>Salário do gerente dedutível em IRC; sujeito a IRS progressivo e SS (11% + 23,75%).</li>
-          <li>SS gerente sem salário: 34,75% (23,75% + 11%) sobre a base mínima de 1 IAS (€537,13) = €186,65/mês. Pode haver isenção se já descontar por outra atividade.</li>
+          <li>SS gerente sem salário: 34,75% (23,75% + 11%) sobre a base mínima de 1 IAS (€{{ fmtCents(rules().ias) }}) = €{{ fmtCents(managerMinSS()) }}/mês. Pode haver isenção se já descontar por outra atividade.</li>
           <li>Dividendos amortizados mensalmente no gráfico. Distribuição real pode ser anual.</li>
           <li>Linhas tracejadas amarelas = meses de entrega do IVA trimestral (neutro no líquido)</li>
           <li>Valores meramente indicativos. Consulte sempre um contabilista certificado.</li>
