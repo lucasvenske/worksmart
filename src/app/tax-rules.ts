@@ -156,6 +156,13 @@ export function existenceAllowance(
   return Math.min(Math.max(0, allowance), Math.max(0, gross - specific));
 }
 
+// Coleta sobre o rendimento coletável, com as deduções à coleta e a solidariedade
+export function incomeTax(rules: TaxRules, income: number): number {
+  return (
+    Math.max(0, progressiveTax(rules, income) - TAX_CREDITS) + solidarityTax(rules, income)
+  );
+}
+
 // `flatTaxed`: rendimentos tributados a taxa liberatória (ex.: dividendos não englobados)
 export function annualIRS(
   rules: TaxRules,
@@ -165,8 +172,5 @@ export function annualIRS(
 ): number {
   const specific = Math.max(ssAnnual, specificDeduction(rules));
   const allowance = existenceAllowance(rules, annualTaxable, specific, flatTaxed);
-  const income = Math.max(0, annualTaxable - specific - allowance);
-  return (
-    Math.max(0, progressiveTax(rules, income) - TAX_CREDITS) + solidarityTax(rules, income)
-  );
+  return incomeTax(rules, Math.max(0, annualTaxable - specific - allowance));
 }

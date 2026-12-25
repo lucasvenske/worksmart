@@ -27,6 +27,14 @@ import {
   mealLimit,
   specificDeduction,
 } from '../tax-rules';
+import {
+  ENI_ACTIVITIES,
+  EniActivity,
+  EniActivityYear,
+  EniResult,
+  SIMPLIFIED_REGIME_LIMIT,
+  calcEni,
+} from './eni';
 
 // ── Employment ────────────────────────────────────────────────────
 export interface AllowanceInput {
@@ -212,6 +220,7 @@ interface B2BResult {
   imputedProfitNet: number;     // monthly avg under fiscal transparency
   fiscalTransparency: boolean;  // whether the FT regime is effectively applied
   annualTaxable: number;        // matéria coletável (for display)
+  eni: EniResult | null;        // preenchido quando a forma jurídica é ENI
 }
 
 function calcB2B(
@@ -360,6 +369,52 @@ function calcB2B(
     imputedProfitNet,
     fiscalTransparency: ftActive,
     annualTaxable,
+    eni: null,
+  };
+}
+
+// ENI: não há empresa separada, por isso os campos de sociedade ficam a zero.
+function calcB2BEni(
+  rules: TaxRules,
+  revenue: number,
+  accounting: number,
+  otherExp: number,
+  b2bVacationMonth: number,
+  activity: EniActivity,
+  activityYear: EniActivityYear,
+): B2BResult {
+  const eni = calcEni(
+    rules,
+    revenue,
+    (accounting + otherExp) * 12,
+    b2bVacationMonth > 0,
+    activity,
+    activityYear,
+  );
+  return {
+    revenue,
+    irc: 0,
+    ssEmployer: 0,
+    ssEmployee: eni.annualSS / 12,
+    accounting,
+    otherExpenses: otherExp,
+    gerSalaryGross: 0,
+    gerSalaryNet: 0,
+    gerSalaryIRS: 0,
+    gerMealMonthly: 0,
+    gerMealExempt: 0,
+    gerMealTaxable: 0,
+    companyProfit: 0,
+    irsDividends: 0,
+    dividendsNet: 0,
+    retainedMonthly: 0,
+    net: eni.annualNet / 12,
+    ivaMonthly: revenue * IVA_RATE,
+    vacationMonth: b2bVacationMonth,
+    imputedProfitNet: 0,
+    fiscalTransparency: false,
+    annualTaxable: eni.annualTaxable,
+    eni,
   };
 }
 
@@ -404,11 +459,15 @@ export class CalculatorComponent {
   // ── Form signals ──────────────────────────────────────────────
   readonly grossSalary = signal(3_000);
   readonly b2bRevenue = signal(4_500);
-  readonly setupCost = signal(360);
-  readonly accountingFee = signal(100);
+  // Cada forma jurídica guarda os seus custos: um ENI abre atividade sem custos e, no regime
+  // simplificado, não é obrigado a ter contabilista.
+  private readonly setupCosts = { lda: signal(360), eni: signal(0) };
+  private readonly accountingFees = { lda: signal(100), eni: signal(0) };
   readonly otherExpenses = signal(0);
   readonly ssMin = signal(managerMinSS(this.rules()));
   readonly legalForm = signal<'lda' | 'eni'>('lda');
+  readonly eniActivity = signal<EniActivity>('professional');
+  readonly eniActivityYear = signal<EniActivityYear>(3);
   readonly startMonth = signal(1);
 
   // Contract extras
@@ -441,6 +500,14 @@ export class CalculatorComponent {
   readonly ssEmployerAuto = computed(() =>
     this.payGerSalary() ? Math.max(this.gerSalary(), this.rules().ias) * SS_EMPLOYER_RATE : this.ssMin(),
   );
+
+  readonly setupCostField = computed(() => this.setupCosts[this.legalForm()]);
+  readonly accountingFeeField = computed(() => this.accountingFees[this.legalForm()]);
+  readonly setupCost = computed(() => this.setupCostField()());
+  readonly accountingFee = computed(() => this.accountingFeeField()());
+
+  readonly eniActivities = ENI_ACTIVITIES;
+  readonly simplifiedRegimeLimit = SIMPLIFIED_REGIME_LIMIT;
 
   readonly monthOptions = MONTH_FULL.map((label, i) => ({ value: i + 1, label }));
   readonly allowancePresets = ALLOWANCE_PRESETS;
@@ -491,7 +558,21 @@ export class CalculatorComponent {
     ),
   );
 
-  readonly b2b = computed(() =>
+  readonly b2b = computed(() => (this.legalForm() === 'eni' ? this.eniResult() : this.ldaResult()));
+
+  private readonly eniResult = computed(() =>
+    calcB2BEni(
+      this.rules(),
+      this.b2bRevenue(),
+      this.accountingFee(),
+      this.otherExpenses(),
+      this.b2bVacationMonth(),
+      this.eniActivity(),
+      this.eniActivityYear(),
+    ),
+  );
+
+  private readonly ldaResult = computed(() =>
     calcB2B(
       this.rules(),
       this.b2bRevenue(),
@@ -518,7 +599,7 @@ export class CalculatorComponent {
   readonly breakEvenMonth = computed(() => {
     const diff = this.monthlyDiff();
     if (diff <= 0) return null;
-    return Math.ceil(this.setupCost() / diff);
+    return Math.max(1, Math.ceil(this.setupCost() / diff));
   });
 
   readonly annual = computed(() => {
@@ -532,6 +613,15 @@ export class CalculatorComponent {
     };
   });
 
+  /** Lucros que ficam na empresa em vez de serem distribuídos. */
+  readonly retainsProfit = computed(
+    () => !this.b2b().eni && !this.b2b().fiscalTransparency && !this.distributeDividends(),
+  );
+
+  readonly simplifiedRegimeWarning = computed(
+    () => (this.b2b().eni?.annualRevenue ?? 0) > SIMPLIFIED_REGIME_LIMIT,
+  );
+
   readonly isencaoWarning = computed(
     () => !this.addIVA() && this.b2bRevenue() * 12 > this.rules().vatExemptionLimit,
   );
@@ -542,7 +632,7 @@ export class CalculatorComponent {
     const start = this.startMonth() - 1;
     const setup = this.setupCost();
     const iva = this.addIVA();
-    const retained = !this.distributeDividends() && !b2b.fiscalTransparency;
+    const retained = this.retainsProfit();
 
     const labels = Array.from(
       { length: 12 },
@@ -566,7 +656,7 @@ export class CalculatorComponent {
     const combinedCum: number[] = [];
     for (let i = 0; i < 12; i++) {
       const cal = (start + i) % 12;
-      personalBal += b2b.gerSalaryNet + b2b.dividendsNet + b2b.imputedProfitNet;
+      personalBal += b2b.net;
       if (i === 0) personalBal -= setup;
 
       companyBal += b2b.retainedMonthly;
@@ -798,14 +888,21 @@ export class CalculatorComponent {
       if (iva && !isB2BVacation) {
         html += `<div style="color:#fbbf24">+ IVA 23% cobrado: ${fe(b2b.ivaMonthly)}</div>`;
       }
-      html += `<div style="color:#f87171">${ircLabel}: −${fe(b2b.irc)}</div>`;
-      html += `<div style="color:#f87171">${ssLabel}: −${fe(b2b.ssEmployer)}</div>`;
-      html += `<div style="color:#f87171">Contabilidade: −${fe(b2b.accounting)}</div>`;
+      if (b2b.eni) {
+        html += `<div style="color:#f87171">SS (${this.fmtPercent(b2b.eni.ssRate)}%): −${fe(b2b.ssEmployee)}</div>`;
+        html += `<div style="color:#f87171">IRS (cat. B): −${fe(b2b.eni.annualIRS / 12)}</div>`;
+      } else {
+        html += `<div style="color:#f87171">${ircLabel}: −${fe(b2b.irc)}</div>`;
+        html += `<div style="color:#f87171">${ssLabel}: −${fe(b2b.ssEmployer)}</div>`;
+      }
+      if (b2b.accounting > 0) {
+        html += `<div style="color:#f87171">Contabilidade: −${fe(b2b.accounting)}</div>`;
+      }
       if (b2b.otherExpenses > 0) {
         html += `<div style="color:#f87171">Outros: −${fe(b2b.otherExpenses)}</div>`;
       }
 
-      if (hasSalary) {
+      if (hasSalary && !b2b.eni) {
         html += `<div style="border-top:1px solid #334155;margin-top:5px;padding-top:5px">`;
         html += `<div>Salário bruto: ${fe(b2b.gerSalaryGross)}</div>`;
         html += `<div style="color:#f87171">SS gerente (11%): −${fe(b2b.ssEmployee)}</div>`;
@@ -814,7 +911,9 @@ export class CalculatorComponent {
         html += `</div>`;
       }
 
-      if (b2b.fiscalTransparency) {
+      if (b2b.eni) {
+        html += `<div style="color:#94a3b8;margin-top:5px">Rend. tributável: ${fe(b2b.annualTaxable / 12)}/mês</div>`;
+      } else if (b2b.fiscalTransparency) {
         html += `<div style="border-top:1px solid #334155;margin-top:5px;padding-top:5px">`;
         html += `<div style="color:#a78bfa;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px">Transparência fiscal</div>`;
         html += `<div>Lucro imputado: ${fe(b2b.annualTaxable / 12)}</div>`;
@@ -830,7 +929,7 @@ export class CalculatorComponent {
         html += `<div style="color:#fbbf24;margin-top:5px">Lucro retido: ${fe(b2b.retainedMonthly)}/mês</div>`;
       }
 
-      if (isFirst)
+      if (isFirst && setup > 0)
         html += `<div style="color:#f87171">Setup (1.ª vez): −${fe(setup)}</div>`;
       if (isVat)
         html += `<div style="color:#fbbf24;margin-top:4px">⚠ IVA trimestral entregue: ${fe(b2b.ivaMonthly * 3)}</div>`;
@@ -1012,6 +1111,10 @@ export class CalculatorComponent {
   updateSelectNum(sig: WritableSignal<number>, event: Event): void {
     const v = +(event.target as HTMLSelectElement).value;
     if (isFinite(v)) sig.set(v);
+  }
+
+  setEniActivityYear(event: Event): void {
+    this.eniActivityYear.set(+(event.target as HTMLSelectElement).value as EniActivityYear);
   }
 
   togglePayGerSalary(event: Event): void {
