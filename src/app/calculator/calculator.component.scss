@@ -9,6 +9,25 @@
   padding: 0 1.25rem;
 }
 
+.calc-intro {
+  margin-bottom: 1.5rem;
+
+  h1 {
+    font-size: 1.65rem;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: var(--color-text);
+    margin: 0 0 .5rem;
+    line-height: 1.2;
+  }
+
+  p {
+    color: var(--color-text-muted);
+    font-size: .9375rem;
+    margin: 0;
+  }
+}
+
 // ── Two-column layout ────────────────────────────────────
 .calc-layout {
   display: grid;
@@ -567,10 +586,10 @@
   margin-top: .45rem;
   font-size: .72rem;
   line-height: 1.35;
-  color: var(--color-past);
+  color: #92400e;
   padding: .45rem .65rem;
-  background: color-mix(in srgb, var(--color-past) 8%, var(--color-bg));
-  border-left: 3px solid var(--color-past);
+  background: color-mix(in srgb, #f59e0b 12%, var(--color-bg));
+  border-left: 3px solid #f59e0b;
   border-radius: var(--radius-sm);
 }
 

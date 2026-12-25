@@ -9,4 +9,12 @@ export const routes: Routes = [
     path: 'calculadora',
     loadComponent: () => import('./calculator/calculator.component').then(m => m.CalculatorComponent),
   },
+  {
+    path: 'privacidade',
+    loadComponent: () => import('./legal/privacy.component').then(m => m.PrivacyComponent),
+  },
+  {
+    path: 'termos',
+    loadComponent: () => import('./legal/terms.component').then(m => m.TermsComponent),
+  },
 ];

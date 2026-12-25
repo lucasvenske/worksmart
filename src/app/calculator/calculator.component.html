@@ -1,9 +1,33 @@
 <div class="calc-page">
   <div class="calc-container">
+    <header class="calc-intro">
+      <h1>Calculadora B2B vs Contrato de Trabalho · Portugal {{ year() }}</h1>
+      <p>
+        Simula o rendimento líquido e o património ao longo do ano em ambos os regimes, incluindo
+        IRS, IRC, Segurança Social, IVA, 13.º/14.º e subsídio de alimentação.
+      </p>
+    </header>
     <div class="calc-layout">
 
       <!-- ── FORM ──────────────────────────────────────────── -->
       <aside class="calc-form" aria-label="Parâmetros da simulação">
+
+        <section class="form-section">
+          <div class="form-field">
+            <label for="taxYear">Ano fiscal</label>
+            <select id="taxYear" (change)="setYear($event)">
+              @for (y of taxYears; track y) {
+                <option [value]="y" [selected]="year() === y">{{ y }}</option>
+              }
+            </select>
+          </div>
+          @if (rules().provisional) {
+            <p class="field-warning">
+              ⚠ Valores provisórios: os escalões de IRS, o IAS e o subsídio de alimentação de
+              {{ year() }} aguardam publicação em Diário da República.
+            </p>
+          }
+        </section>
 
         <!-- ── Contrato de Trabalho ───────────────────────── -->
         <section class="form-section">
@@ -95,7 +119,7 @@
                     [checked]="mealMethod() === 'card'"
                     (change)="setMealMethod('card')"
                   />
-                  Cartão-refeição <small>(€10,20/dia)</small>
+                  Cartão-refeição <small>(€{{ fmtCents(rules().mealLimitCard) }}/dia)</small>
                 </label>
                 <label class="radio-item" [class.radio-item--active]="mealMethod() === 'cash'">
                   <input
@@ -103,7 +127,7 @@
                     [checked]="mealMethod() === 'cash'"
                     (change)="setMealMethod('cash')"
                   />
-                  Dinheiro <small>(€6,00/dia)</small>
+                  Dinheiro <small>(€{{ fmtCents(rules().mealLimitCash) }}/dia)</small>
                 </label>
               </div>
 
@@ -241,7 +265,7 @@
               [class.form-derived--alert]="isencaoWarning()"
             >
               <span>Regime de isenção <small>(Art. 53.º)</small></span>
-              <strong>Até €15.000/ano</strong>
+              <strong>Até €{{ fmt(rules().vatExemptionLimit) }}/ano</strong>
             </div>
             @if (isencaoWarning()) {
               <p class="field-warning">
@@ -258,120 +282,208 @@
             </select>
           </div>
 
-          <label class="toggle-label">
-            <span class="toggle-track">
-              <input type="checkbox" [checked]="payGerSalary()" (change)="togglePayGerSalary($event)" />
-              <span class="toggle-thumb"></span>
-            </span>
-            Pagar salário ao gerente
-          </label>
-
-          @if (payGerSalary()) {
-            <div class="form-field form-field--indented">
-              <label for="gerSalary">Salário bruto do gerente / mês</label>
-              <div class="input-eur">
-                <span class="input-prefix">€</span>
-                <input
-                  id="gerSalary" type="number" min="0" step="100"
-                  [value]="gerSalary()" (input)="updateNum(gerSalary, $event)"
-                />
-              </div>
+          @if (b2b().eni; as eni) {
+            <div class="form-field">
+              <label for="eniActivity">Tipo de atividade</label>
+              <select id="eniActivity" (change)="updateSelectStr(eniActivity, $event)">
+                <option value="professional" [selected]="eniActivity() === 'professional'">
+                  Profissional (dev, consultor…)
+                </option>
+                <option value="other" [selected]="eniActivity() === 'other'">
+                  Outros serviços (comercial)
+                </option>
+              </select>
             </div>
-            <label class="toggle-label toggle-label--sub">
-              <span class="toggle-track">
-                <input
-                  type="checkbox"
-                  [checked]="include1314Ger()"
-                  (change)="toggleBool(include1314Ger, $event)"
-                />
-                <span class="toggle-thumb"></span>
-              </span>
-              Gerente recebe 13.º e 14.º
-            </label>
 
-            <label class="toggle-label toggle-label--sub">
-              <span class="toggle-track">
-                <input
-                  type="checkbox"
-                  [checked]="gerIncludeMeal()"
-                  (change)="toggleBool(gerIncludeMeal, $event)"
-                />
-                <span class="toggle-thumb"></span>
-              </span>
-              Subsídio de alimentação ao gerente
-            </label>
+            <div class="form-field">
+              <label for="eniActivityYear">Ano de atividade</label>
+              <select id="eniActivityYear" (change)="setEniActivityYear($event)">
+                <option [value]="1" [selected]="eniActivityYear() === 1">1.º ano</option>
+                <option [value]="2" [selected]="eniActivityYear() === 2">2.º ano</option>
+                <option [value]="3" [selected]="eniActivityYear() === 3">3.º ano ou seguinte</option>
+              </select>
+            </div>
+            @if (eniActivityYear() !== 3) {
+              <p class="field-warning">
+                ⚠ O IRS reduzido dos dois primeiros anos não se aplica se, no mesmo ano, também
+                receberes salário ou pensão, nem se tiveres fechado atividade há menos de 5 anos.
+              </p>
+            }
 
-            @if (gerIncludeMeal()) {
-              <div class="meal-block">
-                <div class="radio-group radio-group--stacked" role="radiogroup" aria-label="Forma de pagamento (gerente)">
-                  <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'card'">
-                    <input
-                      type="radio" name="gerMealMethod" value="card"
-                      [checked]="gerMealMethod() === 'card'"
-                      (change)="setGerMealMethod('card')"
-                    />
-                    Cartão-refeição <small>(€10,20/dia)</small>
-                  </label>
-                  <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'cash'">
-                    <input
-                      type="radio" name="gerMealMethod" value="cash"
-                      [checked]="gerMealMethod() === 'cash'"
-                      (change)="setGerMealMethod('cash')"
-                    />
-                    Dinheiro <small>(€6,00/dia)</small>
-                  </label>
-                </div>
-                <div class="form-field">
-                  <label for="gerMealDaily">Valor/dia</label>
-                  <div class="input-eur">
-                    <span class="input-prefix">€</span>
-                    <input
-                      id="gerMealDaily" type="number" min="0" step="0.10"
-                      [value]="gerMealDaily()" (input)="updateNum(gerMealDaily, $event)"
-                    />
-                  </div>
-                </div>
-                <div class="form-field">
-                  <label for="gerWorkingDays">Dias de trabalho / mês</label>
-                  <input
-                    class="input-plain"
-                    id="gerWorkingDays" type="number" min="0" max="31" step="1"
-                    [value]="gerWorkingDays()" (input)="updateNum(gerWorkingDays, $event)"
-                  />
-                </div>
-              </div>
+            <div class="form-derived">
+              <span>
+                Segurança Social
+                @if (eniActivityYear() === 1) {
+                  <small>(isento 12 meses)</small>
+                } @else {
+                  <small>({{ fmtPercent(eni.ssRate) }}% sobre 70%)</small>
+                }
+              </span>
+              <strong>€{{ fmt(b2b().ssEmployee) }}/mês</strong>
+            </div>
+            <div class="form-derived">
+              <span>IRS <small>(categoria B)</small></span>
+              <strong>€{{ fmt(eni.annualIRS / 12) }}/mês</strong>
+            </div>
+
+            @if (simplifiedRegimeWarning()) {
+              <p class="field-warning">
+                ⚠ O cálculo usa o regime simplificado, que só abrange até
+                €{{ fmt(simplifiedRegimeLimit) }}/ano. Acima disso passa a ser obrigatória a
+                contabilidade organizada, e o resultado será diferente.
+              </p>
             }
           }
 
-          <label class="toggle-label">
-            <span class="toggle-track">
-              <input type="checkbox" [checked]="distributeDividends()" (change)="toggleDistributeDividends($event)" />
-              <span class="toggle-thumb"></span>
-            </span>
-            Distribuir lucros como dividendos
-          </label>
-
           <div class="form-field">
-            <label for="ssField">
-              SS gerente / mês
-              @if (payGerSalary()) {
-                <span class="field-hint">SS empregador (23,75%) — automático</span>
-              } @else {
-                <span class="field-hint">mín. ~€172</span>
-              }
+            <label for="b2bVacationMonth">
+              Mês de férias <small>(sem faturação)</small>
             </label>
-            <div class="input-eur" [class.input-eur--readonly]="payGerSalary()">
-              <span class="input-prefix">€</span>
-              @if (payGerSalary()) {
-                <input id="ssField" type="number" [value]="fmt(ssEmployerAuto())" readonly />
-              } @else {
-                <input
-                  id="ssField" type="number" min="0" step="10"
-                  [value]="ssMin()" (input)="updateNum(ssMin, $event)"
-                />
+            <select id="b2bVacationMonth" (change)="updateSelectNum(b2bVacationMonth, $event)">
+              <option [value]="0" [selected]="b2bVacationMonth() === 0">Sem férias</option>
+              @for (m of monthOptions; track m.value) {
+                <option [value]="m.value" [selected]="b2bVacationMonth() === m.value">{{ m.label }}</option>
               }
-            </div>
+            </select>
           </div>
+
+          @if (legalForm() === 'lda') {
+            <label class="toggle-label">
+              <span class="toggle-track">
+                <input type="checkbox" [checked]="payGerSalary()" (change)="togglePayGerSalary($event)" />
+                <span class="toggle-thumb"></span>
+              </span>
+              Pagar salário ao gerente
+            </label>
+
+            @if (payGerSalary()) {
+              <div class="form-field form-field--indented">
+                <label for="gerSalary">Salário bruto do gerente / mês</label>
+                <div class="input-eur">
+                  <span class="input-prefix">€</span>
+                  <input
+                    id="gerSalary" type="number" min="0" step="100"
+                    [value]="gerSalary()" (input)="updateNum(gerSalary, $event)"
+                  />
+                </div>
+              </div>
+              <label class="toggle-label toggle-label--sub">
+                <span class="toggle-track">
+                  <input
+                    type="checkbox"
+                    [checked]="include1314Ger()"
+                    (change)="toggleBool(include1314Ger, $event)"
+                  />
+                  <span class="toggle-thumb"></span>
+                </span>
+                Gerente recebe 13.º e 14.º
+              </label>
+
+              <label class="toggle-label toggle-label--sub">
+                <span class="toggle-track">
+                  <input
+                    type="checkbox"
+                    [checked]="gerIncludeMeal()"
+                    (change)="toggleBool(gerIncludeMeal, $event)"
+                  />
+                  <span class="toggle-thumb"></span>
+                </span>
+                Subsídio de alimentação ao gerente
+              </label>
+
+              @if (gerIncludeMeal()) {
+                <div class="meal-block">
+                  <div class="radio-group radio-group--stacked" role="radiogroup" aria-label="Forma de pagamento (gerente)">
+                    <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'card'">
+                      <input
+                        type="radio" name="gerMealMethod" value="card"
+                        [checked]="gerMealMethod() === 'card'"
+                        (change)="setGerMealMethod('card')"
+                      />
+                      Cartão-refeição <small>(€{{ fmtCents(rules().mealLimitCard) }}/dia)</small>
+                    </label>
+                    <label class="radio-item" [class.radio-item--active]="gerMealMethod() === 'cash'">
+                      <input
+                        type="radio" name="gerMealMethod" value="cash"
+                        [checked]="gerMealMethod() === 'cash'"
+                        (change)="setGerMealMethod('cash')"
+                      />
+                      Dinheiro <small>(€{{ fmtCents(rules().mealLimitCash) }}/dia)</small>
+                    </label>
+                  </div>
+                  <div class="form-field">
+                    <label for="gerMealDaily">Valor/dia</label>
+                    <div class="input-eur">
+                      <span class="input-prefix">€</span>
+                      <input
+                        id="gerMealDaily" type="number" min="0" step="0.10"
+                        [value]="gerMealDaily()" (input)="updateNum(gerMealDaily, $event)"
+                      />
+                    </div>
+                  </div>
+                  <div class="form-field">
+                    <label for="gerWorkingDays">Dias de trabalho / mês</label>
+                    <input
+                      class="input-plain"
+                      id="gerWorkingDays" type="number" min="0" max="31" step="1"
+                      [value]="gerWorkingDays()" (input)="updateNum(gerWorkingDays, $event)"
+                    />
+                  </div>
+                </div>
+              }
+            }
+
+            @if (payGerSalary()) {
+              <label class="toggle-label">
+                <span class="toggle-track">
+                  <input
+                    type="checkbox"
+                    [checked]="fiscalTransparency()"
+                    (change)="toggleBool(fiscalTransparency, $event)"
+                  />
+                  <span class="toggle-thumb"></span>
+                </span>
+                Transparência fiscal
+                <span
+                  class="info-dot"
+                  title="Art. 6.º CIRC — sociedades de profissionais (75%+ da faturação em atividades do Art. 151.º CIRS, ex.: dev, consultoria). IRC = 0; o lucro tributável é imputado ao sócio e tributado em IRS pessoal. É obrigatório, não opcional, quando a sociedade cumpre os requisitos."
+                  aria-label="Regime de transparência fiscal"
+                >ⓘ</span>
+              </label>
+            }
+
+            @if (!b2b().fiscalTransparency) {
+              <label class="toggle-label">
+                <span class="toggle-track">
+                  <input type="checkbox" [checked]="distributeDividends()" (change)="toggleDistributeDividends($event)" />
+                  <span class="toggle-thumb"></span>
+                </span>
+                Distribuir lucros como dividendos
+              </label>
+            }
+
+            <div class="form-field">
+              <label for="ssField">
+                SS gerente / mês
+                @if (payGerSalary()) {
+                  <span class="field-hint">SS empregador (23,75%) — automático</span>
+                } @else {
+                  <span class="field-hint">mín. €{{ fmtCents(managerMinSS()) }}</span>
+                }
+              </label>
+              <div class="input-eur" [class.input-eur--readonly]="payGerSalary()">
+                <span class="input-prefix">€</span>
+                @if (payGerSalary()) {
+                  <input id="ssField" type="number" [value]="fmt(ssEmployerAuto())" readonly />
+                } @else {
+                  <input
+                    id="ssField" type="number" min="0" step="10"
+                    [value]="ssMin()" (input)="updateNum(ssMin, $event)"
+                  />
+                }
+              </div>
+            </div>
+          }
         </section>
 
         <!-- ── Custos & Configuração ─────────────────────── -->
@@ -380,23 +492,30 @@
           <div class="form-field">
             <label for="setupCost">
               Custo de constituição
-              <span class="field-hint">Empresa na Hora</span>
+              <span class="field-hint">
+                {{ legalForm() === 'eni' ? 'abrir atividade é gratuito' : 'Empresa na Hora' }}
+              </span>
             </label>
             <div class="input-eur">
               <span class="input-prefix">€</span>
               <input
                 id="setupCost" type="number" min="0" step="10"
-                [value]="setupCost()" (input)="updateNum(setupCost, $event)"
+                [value]="setupCost()" (input)="updateNum(setupCostField(), $event)"
               />
             </div>
           </div>
           <div class="form-field">
-            <label for="accountingFee">Contabilidade / mês</label>
+            <label for="accountingFee">
+              Contabilidade / mês
+              @if (legalForm() === 'eni') {
+                <span class="field-hint">opcional no regime simplificado</span>
+              }
+            </label>
             <div class="input-eur">
               <span class="input-prefix">€</span>
               <input
                 id="accountingFee" type="number" min="0" step="10"
-                [value]="accountingFee()" (input)="updateNum(accountingFee, $event)"
+                [value]="accountingFee()" (input)="updateNum(accountingFeeField(), $event)"
               />
             </div>
           </div>
@@ -459,7 +578,7 @@
             <span class="card-label">Break-even</span>
             @if (breakEvenMonth() !== null) {
               <span class="card-value">Mês {{ breakEvenMonth() }}</span>
-              <span class="card-sub">após constituição</span>
+              <span class="card-sub">{{ setupCost() > 0 ? 'após constituição' : 'sem custo inicial' }}</span>
             } @else {
               <span class="card-value">—</span>
               <span class="card-sub">B2B não compensa</span>
@@ -496,10 +615,15 @@
             </div>
           }
           <div class="total-row">
-            <span class="total-label">Total 12 meses — B2B pessoal <small>(após setup)</small></span>
+            <span class="total-label">
+              Total 12 meses — B2B pessoal
+              @if (setupCost() > 0) {
+                <small>(após setup)</small>
+              }
+            </span>
             <strong class="total-value total-value--b2b">€{{ fmt(annual().b2bPersonal) }}</strong>
           </div>
-          @if (!distributeDividends()) {
+          @if (retainsProfit()) {
             <div class="total-row total-row--retained">
               <span class="total-label">Lucro retido na empresa / ano</span>
               <strong class="total-value total-value--retained">€{{ fmt(annual().b2bRetained) }}</strong>
@@ -510,8 +634,8 @@
         <div class="subchart-section">
           <h4 class="subchart-title">Património acumulado ao longo do ano</h4>
           <p class="subchart-hint">
-            Saldo consolidado ao longo do ano. Nos meses de entrega do IVA trimestral (Fev, Mai, Ago, Nov), o B2B desce porque a empresa entrega ao Estado o IVA acumulado dos 3 meses anteriores.
-            @if (!distributeDividends()) {
+            Saldo consolidado ao longo do ano. Nos meses de entrega do IVA trimestral (Fev, Mai, Set, Nov), o B2B desce porque é entregue ao Estado o IVA acumulado dos 3 meses anteriores.
+            @if (retainsProfit()) {
               Com lucros retidos na empresa, são mostradas três linhas: <strong>Sócio</strong> (apenas salário), <strong>Empresa</strong> (lucros retidos + IVA pendente) e <strong>Empresa + Sócio</strong> (total).
             }
           </p>
@@ -530,19 +654,43 @@
 
         <ul class="calc-notes">
           <li>13.º e 14.º sujeitos a IRS e SS como salário regular. Duodécimos distribuem o valor por 12 meses.</li>
-          <li>Subsídio de alimentação isento até €6,00/dia (dinheiro) ou €10,20/dia (cartão) em 2026.</li>
-          <li>IVA de 23% sobre serviços. Regime de isenção (Art. 53.º) até €15.000/ano de faturação.</li>
-          <li>Sem salário: regime simplificado IRC — coeficiente 0,75 para serviços</li>
-          <li>Com salário: contabilidade organizada — salário e SS empregador dedutíveis em IRC</li>
-          <li>IRC: 17% até €25k lucro tributável · 21% acima · +~1,5% derrama municipal</li>
-          <li>IRS por escalões 2026 (estimativa)</li>
-          <li>Dividendos tributados a 28% (taxa liberatória). Englobamento não considerado.</li>
-          <li>Salário do gerente dedutível em IRC; sujeito a IRS progressivo e SS (11% + 23,75%).</li>
-          <li>SS gerente mínimo estimado: 1,5 × IAS × 21,4% ≈ €172/mês (sem salário ativo)</li>
-          <li>Dividendos amortizados mensalmente no gráfico. Distribuição real pode ser anual.</li>
+          <li>Subsídio de alimentação isento até €{{ fmtCents(rules().mealLimitCash) }}/dia (dinheiro) ou €{{ fmtCents(rules().mealLimitCard) }}/dia (cartão) em {{ year() }}.</li>
+          <li>IVA de 23% sobre serviços. Regime de isenção (Art. 53.º) até €{{ fmt(rules().vatExemptionLimit) }}/ano de faturação.</li>
+          @if (legalForm() === 'lda') {
+            <li>Sem salário: regime simplificado IRC — coeficiente 0,75 para atividades do Art. 151.º CIRS. Exige opção, rendimentos até €200.000/ano e não estar em transparência fiscal.</li>
+            <li>Com salário: contabilidade organizada — salário e SS empregador dedutíveis em IRC</li>
+            <li>IRC {{ year() }} (PME): {{ fmtPercent(rules().ircSmeRate) }}% até €{{ fmt(rules().ircSmeLimit) }} de matéria coletável · {{ fmtPercent(rules().ircRate) }}% acima · + derrama municipal até 1,5%</li>
+          }
+          <li>IRS pelos escalões de {{ year() }} ({{ rules().irsSource }}), para um titular sem dependentes: dedução específica de €{{ fmtCents(specificDeduction()) }}, mínimo de existência, taxa adicional de solidariedade e €600 estimados de deduções à coleta.</li>
+          @if (legalForm() === 'eni') {
+            <li>ENI: regime simplificado de IRS. São tributados {{ fmtPercent(eniActivities.professional.coefficient) }}% da faturação nas atividades da tabela do Art. 151.º CIRS e {{ fmtPercent(eniActivities.other.coefficient) }}% nos outros serviços. O mínimo de existência só se aplica às primeiras.</li>
+            <li>Despesas do ENI: é preciso justificar 15% da faturação. Contam a dedução específica (ou a SS paga, se for maior), a contabilidade e os outros custos indicados. O que faltar é somado ao rendimento tributável.</li>
+            <li>SS do ENI: {{ fmtPercent(eniActivities.professional.ssRate) }}% nas atividades profissionais e {{ fmtPercent(eniActivities.other.ssRate) }}% nos empresários em nome individual com atividade comercial ou industrial, sobre 70% da faturação. Mínimo de €20/mês e base máxima de 12 IAS (€{{ fmt(rules().ias * 12) }}/mês). A parte que exceda 10% da faturação é dedutível em IRS.</li>
+            <li>Início de atividade: 12 meses sem SS no primeiro enquadramento; coeficiente de IRS reduzido em 50% no 1.º ano e 25% no 2.º. O cálculo assume que a atividade começa em janeiro.</li>
+            <li>Se mais de metade da faturação vier de um só cliente, esse cliente pode ter de pagar 7% ou 10% de SS sobre os serviços. Não entra no cálculo.</li>
+            <li>A retenção na fonte de IRS altera o que recebes em cada mês, mas não o líquido anual.</li>
+            <li>Ao contrário de uma Lda., um ENI responde pelas dívidas da atividade com o património pessoal.</li>
+            <li>Mês de férias B2B: sem faturação nesse mês; os outros custos continuam a correr.</li>
+          } @else {
+            <li>Dividendos tributados a 28% (taxa liberatória). Englobamento não considerado.</li>
+            <li>Transparência fiscal (Art. 6.º CIRC): <strong>obrigatória</strong> para sociedades de profissionais (ex.: um programador ou consultor com unipessoal) — não há IRC e o lucro tributável é imputado ao sócio, tributado em IRS progressivo mesmo sem distribuição. Nesse caso, os cenários com IRC e dividendos não se aplicam.</li>
+            <li>Mês de férias B2B: sem faturação nesse mês; salário, SS e contabilidade continuam a correr.</li>
+            <li>Salário do gerente dedutível em IRC; sujeito a IRS progressivo e SS (11% + 23,75%).</li>
+            <li>SS gerente sem salário: 34,75% (23,75% + 11%) sobre a base mínima de 1 IAS (€{{ fmtCents(rules().ias) }}) = €{{ fmtCents(managerMinSS()) }}/mês. Pode haver isenção se já descontar por outra atividade.</li>
+            <li>Dividendos amortizados mensalmente no gráfico. Distribuição real pode ser anual.</li>
+          }
           <li>Linhas tracejadas amarelas = meses de entrega do IVA trimestral (neutro no líquido)</li>
           <li>Valores meramente indicativos. Consulte sempre um contabilista certificado.</li>
         </ul>
+
+        <app-lead-form
+          [monthlyDiff]="monthlyDiff()"
+          [breakEvenMonth]="breakEvenMonth()"
+          [annualEmployment]="annual().employment"
+          [annualB2BPersonal]="annual().b2bPersonal"
+          [monthlyGross]="grossSalary()"
+          [monthlyRevenue]="b2bRevenue()"
+        />
 
       </div>
     </div>
