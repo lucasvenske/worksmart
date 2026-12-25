@@ -100,4 +100,8 @@
 // ── Responsive ──────────────────────────────────────────
 @media (max-width: 480px) {
   .brand .tagline { display: none; }
+  .brand { gap: .5rem; }
+  .brand .brand-name { font-size: 1.05rem; }
+  .site-header .header-content { gap: .5rem; }
+  .nav-link { padding: .4rem .5rem; font-size: .8125rem; }
 }
