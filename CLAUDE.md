@@ -2,35 +2,79 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+WorkSmart (https://worksmart.pt) is a Portuguese-language site with a calendar of public holidays and tax deadlines and a calculator that compares an employment contract with working B2B (Lda. or ENI). All user-facing text is in European Portuguese (pt-PT).
+
+**Work plan:** `PLANO.md` in the repo root lists the tasks, their status, the working rules and the reference results used to check the calculator. It is a local, git-ignored file, so it may be missing in a fresh clone or worktree.
+
 ## Commands
 
 ```bash
 npm start          # dev server at http://localhost:4200
-npm run build      # production build (outputs to dist/)
+npm run build      # production build; static site in dist/portugal-dates/browser
 npm run watch      # incremental dev build
-npm test           # run unit tests via Karma
-node dist/portugal-dates/server/server.mjs  # run SSR server after build
 ```
 
-The project uses Angular CLI (`ng`) — all schematics skip test generation by default (`skipTests: true`).
+- There are no automated tests. `npm test` fails because `angular.json` has no `test` target. Check calculator changes against the reference results in `PLANO.md`.
+- The build output is fully static (`outputMode: "static"`), so `dist/portugal-dates/server` is empty and the `serve:ssr:portugal-dates` script does not work. `src/server.ts` is only used by the Angular CLI (dev server and build).
+- Angular schematics skip test files by default (`skipTests: true`).
 
 ## Architecture
 
-Single-page Angular 21 app with SSR (Angular Universal + Express). No routing — one root component.
+Angular 21 app with standalone components, signals and lazy-loaded routes. `src/app/app.ts` is the shell (header, navigation, `<router-outlet>`, footer).
 
-**Data layer** — `src/app/dates.service.ts` (`DatesService`, `providedIn: 'root'`):
-- Hard-coded arrays `holidays` and `fiscalDates` (both typed `DateEntry[]`) for the year 2026.
-- `groupByMonth()` groups either array into `DateGroup[]` sorted chronologically.
-- `isPast()`, `isToday()`, `isNext()`, `daysUntil()`, `formatDate()`, `formatDayOfWeek()` — all computed against `new Date()` at call time (no signals/state).
-- `isNext()` scans *both* `holidays` and `fiscalDates` combined to find the single soonest upcoming date across both tabs.
+| Route | Component |
+|---|---|
+| `/` | `dates/dates.component.ts`: holidays and tax deadlines |
+| `/calculadora` | `calculator/calculator.component.ts`: contract vs. B2B calculator, with `lead-form/` below the results |
+| `/privacidade` | `legal/privacy.component.ts` |
+| `/termos` | `legal/terms.component.ts` |
 
-**Presentation layer** — `src/app/app.ts` (`App` component):
-- Injects `DatesService` and calls `groupByMonth()` once in `ngOnInit`, storing results in `holidayGroups` / `fiscalGroups`.
-- `activeTab: 'holidays' | 'fiscal'` drives tab visibility via `[class.hidden]`.
-- Template (`app.html`) uses Angular 17+ `@for` / `@if` control flow syntax (not `*ngFor`/`*ngIf`).
-- Styles in `app.scss`; global styles in `src/styles.scss`.
+All four are prerendered at build time and hydrated in the browser (`withEventReplay()`).
 
-**SSR** — `src/server.ts` bootstraps Express; `src/app/app.config.server.ts` merges server-side providers. Client hydration uses `withEventReplay()`.
+**Adding a route** takes four changes: `app.routes.ts`, `app.routes.server.ts` (`RenderMode.Prerender`), `public/sitemap.xml`, and a `SeoService.apply()` call in the component's constructor.
+
+**Prerendering:** component code also runs in Node during the build. Guard browser APIs with `isPlatformBrowser`, as the ECharts charts and the lead form do.
+
+### Where the data lives
+
+- `tax-rules.ts`: `TAX_YEARS`, and `TAX_RULES` with the values that change by year (IRS brackets, solidarity threshold, IAS, existence minimum, IRC, meal allowance, VAT exemption limit). Also holds the constants shared by all years (VAT, social security and derrama rates, estimated tax credits) and the IRS functions (`annualIRS`, `incomeTax`, `existenceAllowance`...).
+- `calendar-data.ts`: `CALENDARS`, with `holidays` and `fiscalDates` for each year. Deadlines that fall on a weekend or holiday are already moved to the next working day.
+- `calculator/eni.ts`: `calcEni()`, the simplified regime for sole traders, with its coefficients and social security rates. These constants apply to every year.
+- `calculator/calculator.component.ts`: `calcEmployment()` (contract) and `calcB2B()` (Lda., with fiscal transparency or with IRC and dividends). `calcB2BEni()` adapts the `calcEni()` result to the same `B2BResult` shape.
+
+`calcB2B()` and the notes in `calculator.component.html` contain some literal rates (for example the 28% dividend tax and the 0.75 IRC coefficient). When a rate changes, search the template too.
+
+`dates.service.ts` has no data of its own: it groups entries by month, formats dates and compares them with today. `isNext()` looks at holidays and tax deadlines of all years together, so only the single soonest date is highlighted.
+
+### Tax years
+
+Both tools have a year picker that starts at `currentTaxYear()`: the current year, limited to the years in `TAX_YEARS`. Page titles, descriptions and the prerendered HTML use the year of the **build**, so the site has to be rebuilt and published after each 1 January.
+
+`provisional: true` means that some values still await official publication. The flag exists separately in each year of `TAX_RULES` (shows a warning in the calculator) and of `CALENDARS` (shows a warning on the tax deadlines tab). Set it to `false` only when everything that entry covers has been confirmed in an official source (Diário da República, Portal das Finanças). `eni.ts` has no flag, so its constants must be checked as well.
+
+To add a year:
+
+1. Add it to `TAX_YEARS`. TypeScript then requires an entry in both `TAX_RULES` and `CALENDARS`.
+2. Fill in `TAX_RULES[year]`, with `irsSource` naming the law that sets the IRS brackets (it is shown in the calculator notes).
+3. Add the calendar for the year in `calendar-data.ts`.
+4. Check whether the shared constants in `tax-rules.ts`, `eni.ts` and `calcB2B()` still hold. If one changes, move it into `TaxRules` so that earlier years keep their results.
+5. Keep `provisional: true` in both files until confirmed.
+
+### SEO, analytics and leads
+
+- `seo.service.ts` sets the title, description, Open Graph tags, canonical link and JSON-LD.
+- Google Analytics is loaded in `src/index.html`.
+- `lead-form/` sends requests to Web3Forms, which emails them to the site owner. Submitting the form locally sends a real email. A successful submission triggers the `lead_submit` Analytics event.
+
+## Publishing
+
+The site is served as static files by the Cloudflare Worker `worksmart`. Publishing is manual, and merging to `main` does **not** publish anything:
+
+1. Run `npm run build`.
+2. Zip the contents of `dist/portugal-dates/browser`, with `index.html` at the root of the zip.
+3. In Cloudflare, go to Workers & Pages → `worksmart` → New deployment and upload the zip.
+
+Publish only with the owner's authorization.
 
 ## Angular conventions (from best-practices.md)
 
@@ -39,8 +83,9 @@ Single-page Angular 21 app with SSR (Angular Universal + Express). No routing �
 - Always set `changeDetection: ChangeDetectionStrategy.OnPush`
 - Use `inject()` instead of constructor injection
 - No `ngClass` / `ngStyle` — use `[class.*]` / `[style.*]` bindings
+- Use `@if` / `@for` / `@switch`, not `*ngIf` / `*ngFor` / `*ngSwitch`
 - Do not write arrow functions in templates; do not assume `new Date()` is available in templates
 
 ## Formatting
 
-Prettier is configured in `package.json`: 100-char print width, single quotes, Angular HTML parser for `.html` files.
+Prettier settings are in `package.json`: 100-char print width, single quotes, Angular HTML parser for `.html` files. Prettier itself is not a project dependency.
