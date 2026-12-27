@@ -15,7 +15,7 @@ export class PrivacyComponent {
       title: 'Política de Privacidade | WorkSmart',
       description:
         'Como o WorkSmart trata os dados pessoais dos utilizadores, ao abrigo do RGPD e da legislação portuguesa.',
-      path: '/privacidade',
+      path: '/privacidade/',
     });
   }
 }

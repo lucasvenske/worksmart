@@ -15,7 +15,7 @@ export class TermsComponent {
       title: 'Termos de Utilização | WorkSmart',
       description:
         'Termos de utilização do WorkSmart — ferramenta gratuita de informação fiscal e calculadora B2B vs contrato em Portugal.',
-      path: '/termos',
+      path: '/termos/',
     });
   }
 }
