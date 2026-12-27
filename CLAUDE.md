@@ -33,6 +33,10 @@ All four are prerendered at build time and hydrated in the browser (`withEventRe
 
 **Adding a route** takes four changes: `app.routes.ts`, `app.routes.server.ts` (`RenderMode.Prerender`), `public/sitemap.xml`, and a `SeoService.apply()` call in the component's constructor.
 
+**URLs end with a slash** (`/calculadora/`), which is the form the host redirects to. Keep it in `SeoService.apply()` paths, the sitemap and JSON-LD. `TrailingSlashPathLocationStrategy` in `app.config.ts` adds it to `routerLink` URLs.
+
+`public/404.html` is a standalone static page, outside Angular. The host only shows it once `not_found_handling` is set to `404-page`.
+
 **Prerendering:** component code also runs in Node during the build. Guard browser APIs with `isPlatformBrowser`, as the ECharts charts and the lead form do.
 
 ### Where the data lives
@@ -42,7 +46,7 @@ All four are prerendered at build time and hydrated in the browser (`withEventRe
 - `calculator/eni.ts`: `calcEni()`, the simplified regime for sole traders, with its coefficients and social security rates. These constants apply to every year.
 - `calculator/calculator.component.ts`: `calcEmployment()` (contract) and `calcB2B()` (Lda., with fiscal transparency or with IRC and dividends). `calcB2BEni()` adapts the `calcEni()` result to the same `B2BResult` shape.
 
-`calcB2B()` and the notes in `calculator.component.html` contain some literal rates (for example the 28% dividend tax and the 0.75 IRC coefficient). When a rate changes, search the template too.
+`calcB2B()` and the notes in `calculator.component.html` contain some literal rates (for example the 28% dividend tax and the 0.75 IRC coefficient). When a rate changes, search the template too. The example table below the results is calculated (`calcExample()`), but the text around it draws conclusions from it, so reread that text when rules or years change.
 
 `dates.service.ts` has no data of its own: it groups entries by month, formats dates and compares them with today. `isNext()` looks at holidays and tax deadlines of all years together, so only the single soonest date is highlighted.
 
@@ -62,6 +66,7 @@ To add a year:
 
 ### SEO, analytics and leads
 
+- `public/sitemap.xml` has a `lastmod` per page: update it when the page's content changes.
 - `seo.service.ts` sets the title, description, Open Graph tags, canonical link and JSON-LD.
 - Google Analytics is loaded in `src/index.html`.
 - `lead-form/` sends requests to Web3Forms, which emails them to the site owner. Submitting the form locally sends a real email. A successful submission triggers the `lead_submit` Analytics event.

@@ -8,6 +8,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import type { EChartsOption } from 'echarts';
 import { SeoService } from '../seo.service';
@@ -436,13 +437,49 @@ const ALLOWANCE_PRESETS: Array<Omit<AllowanceInput, 'id'>> = [
   { name: 'Teletrabalho', monthly: 22, exempt: true },
 ];
 
+// Exemplos do texto por baixo dos resultados
+const EXAMPLE_COSTS = [2_000, 3_500, 5_000];
+const EXAMPLE_WORKING_DAYS = 22;
+const EXAMPLE_MANAGER_SALARY = 1_000;
+const EXAMPLE_ACCOUNTING_FEE = 100;
+
+interface ExampleRow {
+  cost: number;
+  contract: number;
+  eniFirstYear: number;
+  eni: number;
+  lda: number;
+}
+
+/** Líquido médio mensal de cada opção para o mesmo custo mensal, sem IVA, de quem paga. */
+function calcExample(rules: TaxRules, cost: number): ExampleRow {
+  const meal = rules.mealLimitCard;
+  // Salário bruto cujo custo anual (14 salários, SS e 11 meses de refeição) iguala o do cliente.
+  const gross =
+    (cost * 12 - EXAMPLE_WORKING_DAYS * meal * 11) / (14 * (1 + SS_EMPLOYER_RATE));
+  const eni = (year: EniActivityYear) =>
+    calcB2BEni(rules, cost, 0, 0, 0, 'professional', year).net;
+  return {
+    cost,
+    contract: calcEmployment(
+      rules, gross, true, false, 6, 11, true, meal, 'card', EXAMPLE_WORKING_DAYS, [], 8,
+    ).avgMonthlyNet,
+    eniFirstYear: eni(1),
+    eni: eni(3),
+    lda: calcB2B(
+      rules, cost, EXAMPLE_ACCOUNTING_FEE, 0, true, EXAMPLE_MANAGER_SALARY, managerMinSS(rules),
+      true, true, false, meal, 'card', EXAMPLE_WORKING_DAYS, 0, true,
+    ).net,
+  };
+}
+
 // ── Component ─────────────────────────────────────────────────────
 @Component({
   selector: 'app-calculator',
   templateUrl: './calculator.component.html',
   styleUrl: './calculator.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgxEchartsDirective, LeadFormComponent],
+  imports: [NgxEchartsDirective, LeadFormComponent, RouterLink],
   providers: [provideEchartsCore({ echarts: () => import('echarts') })],
 })
 export class CalculatorComponent {
@@ -509,6 +546,10 @@ export class CalculatorComponent {
   readonly eniActivities = ENI_ACTIVITIES;
   readonly simplifiedRegimeLimit = SIMPLIFIED_REGIME_LIMIT;
 
+  readonly exampleManagerSalary = EXAMPLE_MANAGER_SALARY;
+  readonly exampleAccountingFee = EXAMPLE_ACCOUNTING_FEE;
+  readonly examples = computed(() => EXAMPLE_COSTS.map((cost) => calcExample(this.rules(), cost)));
+
   readonly monthOptions = MONTH_FULL.map((label, i) => ({ value: i + 1, label }));
   readonly allowancePresets = ALLOWANCE_PRESETS;
 
@@ -519,16 +560,16 @@ export class CalculatorComponent {
   constructor() {
     const year = this.year();
     this.seo.apply({
-      title: `Calculadora B2B vs Contrato Portugal ${year} | WorkSmart`,
+      title: `Recibos Verdes, Empresa ou Contrato: Simulador B2B ${year}`,
       description:
-        `Compara o rendimento líquido entre contrato de trabalho e empresa B2B em Portugal. Inclui IRC, IRS, SS, IVA, 13.º/14.º e subsídio de alimentação para ${year}.`,
-      path: '/calculadora',
+        `Calculadora de recibos verdes, empresa unipessoal ou contrato em Portugal. Compara o líquido em ${year} com IRS, Segurança Social, IVA e subsídios.`,
+      path: '/calculadora/',
     });
     this.seo.setJsonLd('calc-app', {
       '@context': 'https://schema.org',
       '@type': 'WebApplication',
-      name: `Calculadora B2B vs Contrato · Portugal ${year}`,
-      url: 'https://worksmart.pt/calculadora',
+      name: `Calculadora de recibos verdes, empresa ou contrato · Portugal ${year}`,
+      url: 'https://worksmart.pt/calculadora/',
       applicationCategory: 'FinanceApplication',
       operatingSystem: 'All',
       inLanguage: 'pt-PT',
